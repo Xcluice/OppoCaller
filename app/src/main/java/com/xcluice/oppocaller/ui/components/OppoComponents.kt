@@ -3,6 +3,7 @@ package com.xcluice.oppocaller.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,16 +105,16 @@ fun ContactAvatar(
         } else if (firstLetter != null) {
             Text(
                 text = firstLetter.toString(),
-                color = OppoColors.White,
-                fontSize = (size.value * 0.44f).sp,
-                fontWeight = FontWeight.Bold
+                color = OppoColors.PureWhite,
+                fontSize = (size.value * 0.42f).sp,
+                fontWeight = FontWeight.SemiBold
             )
         } else {
             Icon(
                 imageVector = Icons.Filled.Person,
                 contentDescription = displayName,
-                tint = OppoColors.White,
-                modifier = Modifier.size(size * 0.58f)
+                tint = OppoColors.PureWhite,
+                modifier = Modifier.size(size * 0.56f)
             )
         }
     }
@@ -123,30 +125,34 @@ fun OppoBottomBar(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(OppoColors.BottomBarBg)
-            .navigationBarsPadding()
-            .height(58.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        color = OppoColors.BottomBarBg,
+        tonalElevation = 0.dp
     ) {
-        BottomTabItem(
-            label = "Calls",
-            selected = selectedTab == 0,
-            selectedIcon = Icons.Filled.Call,
-            unselectedIcon = Icons.Outlined.Call,
-            onClick = { onSelectTab(0) },
-            modifier = Modifier.weight(1f)
-        )
-        BottomTabItem(
-            label = "Contacts",
-            selected = selectedTab == 1,
-            selectedIcon = Icons.Filled.Contacts,
-            unselectedIcon = Icons.Outlined.Contacts,
-            onClick = { onSelectTab(1) },
-            modifier = Modifier.weight(1f)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(56.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BottomTabItem(
+                label = "Calls",
+                selected = selectedTab == 0,
+                selectedIcon = Icons.Filled.Call,
+                unselectedIcon = Icons.Outlined.Call,
+                onClick = { onSelectTab(0) },
+                modifier = Modifier.weight(1f)
+            )
+            BottomTabItem(
+                label = "Contacts",
+                selected = selectedTab == 1,
+                selectedIcon = Icons.Filled.Contacts,
+                unselectedIcon = Icons.Outlined.Contacts,
+                onClick = { onSelectTab(1) },
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 
@@ -159,11 +165,16 @@ private fun BottomTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tint = if (selected) OppoColors.White else OppoColors.SecondaryText
+    val tint = if (selected) OppoColors.PureWhite else OppoColors.SecondaryText
+    val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -171,14 +182,14 @@ private fun BottomTabItem(
             imageVector = if (selected) selectedIcon else unselectedIcon,
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(21.dp)
         )
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = label,
             color = tint,
             fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
         )
     }
 }
@@ -198,19 +209,19 @@ fun ForceUpdateDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .background(OppoColors.ElevatedBg)
                 .padding(22.dp)
         ) {
             Text(
-                text = "Update Required",
-                color = OppoColors.White,
+                text = "Update Available",
+                color = OppoColors.PureWhite,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Version ${updateInfo.latestVersion} is now available",
+                text = "Version ${updateInfo.latestVersion} is ready to install",
                 color = OppoColors.SecondaryText,
                 fontSize = 13.sp
             )
@@ -225,7 +236,7 @@ fun ForceUpdateDialog(
             ) {
                 Text(
                     text = "What's new",
-                    color = OppoColors.White,
+                    color = OppoColors.PureWhite,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -249,7 +260,7 @@ fun ForceUpdateDialog(
             ) {
                 Text(
                     text = "Download Update",
-                    color = OppoColors.White,
+                    color = OppoColors.PureWhite,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center

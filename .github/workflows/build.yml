@@ -32,8 +32,8 @@ jobs:
       - name: Rename and verify APK size (<35 MB)
         run: |
           APK_PATH="app/build/outputs/apk/release/app-release.apk"
-          cp "$APK_PATH" "Phone-v1.0.0-release.apk"
-          SIZE_MB=$(du -m "Phone-v1.0.0-release.apk" | cut -f1)
+          cp "$APK_PATH" "Phone-v1.1.0-release.apk"
+          SIZE_MB=$(du -m "Phone-v1.1.0-release.apk" | cut -f1)
           echo "Release APK size: ${SIZE_MB} MB"
           if [ "$SIZE_MB" -gt 35 ]; then
             echo "ERROR: APK exceeds 35 MB limit!"
@@ -43,12 +43,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-${{ github.run_number }}
-          name: Phone v1.0.0 (Build ${{ github.run_number }})
+          tag_name: v1.1.0-${{ github.run_number }}
+          name: Phone v1.1.0 (Build ${{ github.run_number }})
           body: |
-            ### What's New
-            - Pure native Kotlin + Jetpack Compose OPPO-style Phone & Contacts app (zero HTML/WebView)
-            - Prominent customizable contact photo header at the top of every contact screen
-            - 100% ColorOS dark-mode UI: Calls tab with VoLTE/HD badges, T9 Dialpad, Contacts tab with A-Z fast index, Contact Detail with Telegram/WhatsApp actions, Settings, and full-screen native InCallService
-            - Signed release APK compatible with Android 8.0 Oreo+
-          files: Phone-v1.0.0-release.apk
+            ### What's New in v1.1.0
+            - Rebuilt touch targets, ripples, and haptic feedback across every button, list row, dialpad key, and A-Z scroller
+            - Fixed circled 'i' info button hitbox (44dp) so tapping info never accidentally places a call
+            - Matched OPPO Contact Detail layout 100%: centered 104dp circular contact picture right at the top on pure black with tap-to-change photo
+            - Added smooth ColorOS horizontal slide transitions, dark system bars, and dialpad outside-tap dismissal
+          files: Phone-v1.1.0-release.apk

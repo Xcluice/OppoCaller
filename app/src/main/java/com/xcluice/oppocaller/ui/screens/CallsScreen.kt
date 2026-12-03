@@ -3,6 +3,7 @@ package com.xcluice.oppocaller.ui.screens
 import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -12,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,7 +27,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +64,7 @@ fun CallsScreen(
     var showDialpad by remember { mutableStateOf(false) }
     var dialedNumber by remember { mutableStateOf("") }
     var actionTarget by remember { mutableStateOf<CallLogItem?>(null) }
+    val haptics = LocalHapticFeedback.current
 
     LaunchedEffect(initialDialNumber) {
         if (initialDialNumber.isNotBlank()) {
@@ -68,7 +75,7 @@ fun CallsScreen(
     }
 
     val toneGen = remember {
-        runCatching { ToneGenerator(AudioManager.STREAM_DTMF, 65) }.getOrNull()
+        runCatching { ToneGenerator(AudioManager.STREAM_DTMF, 55) }.getOrNull()
     }
     DisposableEffect(Unit) {
         onDispose { toneGen?.release() }
@@ -76,10 +83,13 @@ fun CallsScreen(
 
     val t9Matches = remember(dialedNumber, contacts) {
         if (dialedNumber.isBlank()) emptyList()
-        else contacts.filter { c ->
-            c.phoneNumbers.any { it.number.filter { ch -> ch.isDigit() }.contains(dialedNumber.filter { ch -> ch.isDigit() }) } ||
-                matchesT9(c.displayName, dialedNumber)
-        }.take(6)
+        else {
+            val digits = dialedNumber.filter { it.isDigit() }
+            contacts.filter { c ->
+                (digits.isNotEmpty() && c.phoneNumbers.any { it.number.filter { ch -> ch.isDigit() }.contains(digits) }) ||
+                    matchesT9(c.displayName, dialedNumber)
+            }.take(5)
+        }
     }
 
     Box(
@@ -88,11 +98,12 @@ fun CallsScreen(
             .background(OppoColors.Black)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // Top bar with 3-dot overflow menu
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(top = 4.dp, end = 6.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -107,17 +118,18 @@ fun CallsScreen(
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        containerColor = OppoColors.ElevatedBg
+                        containerColor = OppoColors.ElevatedBg,
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Settings", color = OppoColors.White) },
+                            text = { Text("Settings", color = OppoColors.White, fontSize = 15.sp) },
                             onClick = {
                                 showMenu = false
                                 onOpenSettings()
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Set as default phone app", color = OppoColors.White) },
+                            text = { Text("Set as default phone app", color = OppoColors.White, fontSize = 15.sp) },
                             onClick = {
                                 showMenu = false
                                 onRequestDefaultDialer()
@@ -127,12 +139,14 @@ fun CallsScreen(
                 }
             }
 
+            // Large bold "Calls" header matching OPPO ColorOS
             Text(
                 text = "Calls",
                 color = OppoColors.White,
-                fontSize = 34.sp,
+                fontSize = 32.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 20.dp, bottom = 14.dp)
+                letterSpacing = (-0.5).sp,
+                modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 12.dp)
             )
 
             if (callLogs.isEmpty()) {
@@ -149,13 +163,16 @@ fun CallsScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 92.dp)
+                    contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
                     items(callLogs, key = { it.id }) { item ->
                         CallLogRow(
                             item = item,
                             onRowClick = { onPlaceCall(item.number) },
-                            onRowLongClick = { actionTarget = item },
+                            onRowLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                actionTarget = item
+                            },
                             onInfoClick = { onOpenContactDetail(item) }
                         )
                     }
@@ -163,43 +180,68 @@ fun CallsScreen(
             }
         }
 
+        // Slate-blue Dialpad FAB matching OPPO screenshot
         AnimatedVisibility(
             visible = !showDialpad,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(120)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 20.dp)
+                .padding(end = 18.dp, bottom = 18.dp)
         ) {
             FloatingActionButton(
-                onClick = { showDialpad = true },
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    showDialpad = true
+                },
                 shape = CircleShape,
                 containerColor = OppoColors.FabSlateBlue,
-                contentColor = OppoColors.White,
-                modifier = Modifier.size(56.dp)
+                contentColor = OppoColors.PureWhite,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+                modifier = Modifier.size(54.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.Dialpad,
                     contentDescription = "Open dialpad",
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }
 
+        // Scrim behind dialpad so tapping outside closes dialpad instead of accidentally calling a row
         AnimatedVisibility(
             visible = showDialpad,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it }),
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(150))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { showDialpad = false }
+            )
+        }
+
+        // OPPO-style T9 Dialpad Bottom Sheet
+        AnimatedVisibility(
+            visible = showDialpad,
+            enter = slideInVertically(tween(220)) { it },
+            exit = slideOutVertically(tween(180)) { it },
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             OppoDialpadOverlay(
                 dialedNumber = dialedNumber,
                 t9Matches = t9Matches,
                 onDigit = { digit ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     dialedNumber += digit
                     playDtmfTone(toneGen, digit)
                 },
                 onLongPressDigit = { digit ->
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     val d = digit.digitToIntOrNull()
                     if (d != null && d in 2..9) {
                         prefs.getSpeedDial(d)?.let { (_, num) -> onPlaceCall(num) }
@@ -208,10 +250,15 @@ fun CallsScreen(
                     }
                 },
                 onBackspace = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (dialedNumber.isNotEmpty()) dialedNumber = dialedNumber.dropLast(1)
                 },
-                onClear = { dialedNumber = "" },
+                onClear = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    dialedNumber = ""
+                },
                 onCall = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (dialedNumber.isNotBlank()) {
                         onPlaceCall(dialedNumber)
                     } else if (callLogs.isNotEmpty()) {
@@ -229,48 +276,33 @@ fun CallsScreen(
         AlertDialog(
             onDismissRequest = { actionTarget = null },
             containerColor = OppoColors.ElevatedBg,
+            shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
                     text = log.name ?: log.number,
-                    color = OppoColors.White,
-                    fontWeight = FontWeight.Bold
+                    color = OppoColors.PureWhite,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
                 )
             },
             text = {
                 Column {
-                    Text(
-                        text = "Call ${log.number}",
-                        color = OppoColors.White,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                actionTarget = null
-                                onPlaceCall(log.number)
-                            }
-                            .padding(vertical = 12.dp)
-                    )
-                    Text(
-                        text = "Block number",
-                        color = OppoColors.White,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                prefs.addBlockedNumber(log.number)
-                                actionTarget = null
-                            }
-                            .padding(vertical = 12.dp)
-                    )
-                    Text(
-                        text = "Delete from call log",
-                        color = OppoColors.MissedRed,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onDeleteCallLog(log.id)
-                                actionTarget = null
-                            }
-                            .padding(vertical = 12.dp)
-                    )
+                    DialogActionRow("Call ${log.number}") {
+                        actionTarget = null
+                        onPlaceCall(log.number)
+                    }
+                    DialogActionRow("View contact details") {
+                        actionTarget = null
+                        onOpenContactDetail(log)
+                    }
+                    DialogActionRow("Block number") {
+                        prefs.addBlockedNumber(log.number)
+                        actionTarget = null
+                    }
+                    DialogActionRow("Delete from call log", textColor = OppoColors.MissedRed) {
+                        onDeleteCallLog(log.id)
+                        actionTarget = null
+                    }
                 }
             },
             confirmButton = {
@@ -280,6 +312,24 @@ fun CallsScreen(
             }
         )
     }
+}
+
+@Composable
+private fun DialogActionRow(
+    text: String,
+    textColor: Color = OppoColors.White,
+    onClick: () -> Unit
+) {
+    Text(
+        text = text,
+        color = textColor,
+        fontSize = 15.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 13.dp)
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -302,17 +352,18 @@ private fun CallLogRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onRowClick, onLongClick = onRowLongClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .combinedClickable(
+                onClick = onRowClick,
+                onLongClick = onRowLongClick
+            )
+            .padding(start = 16.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = arrowIcon,
             contentDescription = item.direction.name,
             tint = arrowTint,
-            modifier = Modifier
-                .size(16.dp)
-                .padding(top = 1.dp)
+            modifier = Modifier.size(15.dp)
         )
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -322,11 +373,11 @@ private fun CallLogRow(
                 text = item.name ?: item.number,
                 color = titleColor,
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (item.isVoLte) VoLteBadge()
                 if (item.isHd) HdBadge()
@@ -348,22 +399,27 @@ private fun CallLogRow(
             fontSize = 12.sp
         )
 
-        Spacer(modifier = Modifier.width(12.dp))
-
+        // Generous 44dp touch target so tapping 'i' NEVER accidentally calls the contact
         Box(
             modifier = Modifier
-                .size(22.dp)
+                .size(44.dp)
                 .clip(CircleShape)
-                .border(1.3.dp, OppoColors.White.copy(alpha = 0.85f), CircleShape)
                 .clickable(onClick = onInfoClick),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "i",
-                color = OppoColors.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Box(
+                modifier = Modifier
+                    .size(21.dp)
+                    .border(1.2.dp, OppoColors.White.copy(alpha = 0.85f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "i",
+                    color = OppoColors.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }
@@ -389,150 +445,174 @@ private fun OppoDialpadOverlay(
         listOf('*' to "", '0' to "+", '#' to "")
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-            .background(OppoColors.CardBg)
-            .padding(top = 10.dp, bottom = 14.dp)
+    Surface(
+        color = OppoColors.DialpadBg,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        if (t9Matches.isNotEmpty()) {
-            LazyColumn(
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 14.dp)
+        ) {
+            // Subtle drag handle pill
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 150.dp)
-                    .padding(horizontal = 16.dp)
-            ) {
-                items(t9Matches, key = { it.id }) { contact ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectMatch(contact) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ContactAvatar(
-                            photoModel = contact.effectivePhotoModel,
-                            displayName = contact.displayName,
-                            size = 34.dp
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = contact.displayName,
-                                color = OppoColors.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 8.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(OppoColors.TertiaryText.copy(alpha = 0.6f))
+            )
+
+            if (t9Matches.isNotEmpty()) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 156.dp)
+                        .padding(horizontal = 12.dp)
+                ) {
+                    items(t9Matches, key = { it.id }) { contact ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onSelectMatch(contact) }
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ContactAvatar(
+                                photoModel = contact.effectivePhotoModel,
+                                displayName = contact.displayName,
+                                size = 36.dp
                             )
-                            Text(
-                                text = contact.primaryNumber,
-                                color = OppoColors.SecondaryText,
-                                fontSize = 12.sp
-                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = contact.displayName,
+                                    color = OppoColors.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = contact.primaryNumber,
+                                    color = OppoColors.SecondaryText,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     }
                 }
+                HorizontalDivider(color = OppoColors.Divider, modifier = Modifier.padding(vertical = 4.dp))
             }
-            HorizontalDivider(color = OppoColors.Divider)
-        }
 
-        if (dialedNumber.isNotEmpty()) {
+            if (dialedNumber.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onAddContact) {
+                        Icon(
+                            imageVector = Icons.Filled.PersonAdd,
+                            contentDescription = "Add contact",
+                            tint = OppoColors.FabSlateBlue
+                        )
+                    }
+                    Text(
+                        text = dialedNumber,
+                        color = OppoColors.PureWhite,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp)
+                    )
+                    Spacer(modifier = Modifier.size(48.dp))
+                }
+            }
+
+            keys.forEach { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    row.forEach { (digit, sub) ->
+                        DialKeyButton(
+                            digit = digit,
+                            letters = sub,
+                            onClick = { onDigit(digit) },
+                            onLongClick = { onLongPressDigit(digit) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .padding(horizontal = 36.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onAddContact) {
+                IconButton(
+                    onClick = onHide,
+                    modifier = Modifier.size(52.dp)
+                ) {
                     Icon(
-                        imageVector = Icons.Filled.PersonAdd,
-                        contentDescription = "Add contact",
-                        tint = OppoColors.FabSlateBlue
+                        imageVector = Icons.Filled.KeyboardHide,
+                        contentDescription = "Hide keypad",
+                        tint = OppoColors.SecondaryText,
+                        modifier = Modifier.size(25.dp)
                     )
                 }
-                Text(
-                    text = dialedNumber,
-                    color = OppoColors.White,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp)
-                )
-            }
-        }
-
-        keys.forEach { row ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                row.forEach { (digit, sub) ->
-                    DialKeyButton(
-                        digit = digit,
-                        letters = sub,
-                        onClick = { onDigit(digit) },
-                        onLongClick = { onLongPressDigit(digit) },
-                        modifier = Modifier.weight(1f)
+                        .size(60.dp)
+                        .clip(CircleShape)
+                        .background(OppoColors.ActionGreen)
+                        .clickable(onClick = onCall),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Call,
+                        contentDescription = "Call",
+                        tint = OppoColors.PureWhite,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
-            }
-        }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 36.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onHide) {
-                Icon(
-                    imageVector = Icons.Filled.KeyboardHide,
-                    contentDescription = "Hide keypad",
-                    tint = OppoColors.SecondaryText,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(62.dp)
-                    .clip(CircleShape)
-                    .background(OppoColors.ActionGreen)
-                    .clickable(onClick = onCall),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Call,
-                    contentDescription = "Call",
-                    tint = OppoColors.White,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .combinedClickable(
-                        onClick = onBackspace,
-                        onLongClick = onClear
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Backspace,
-                    contentDescription = "Delete",
-                    tint = OppoColors.SecondaryText,
-                    modifier = Modifier.size(24.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .combinedClickable(
+                            onClick = onBackspace,
+                            onLongClick = onClear
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                        contentDescription = "Delete",
+                        tint = OppoColors.SecondaryText,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
             }
         }
     }
@@ -547,27 +627,31 @@ private fun DialKeyButton(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Box(
         modifier = modifier
             .height(58.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .padding(horizontal = 4.dp)
+            .clip(CircleShape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = digit.toString(),
-            color = OppoColors.White,
-            fontSize = 27.sp,
-            fontWeight = FontWeight.Medium
-        )
-        if (letters.isNotEmpty()) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = letters,
-                color = OppoColors.SecondaryText,
-                fontSize = 10.sp,
-                letterSpacing = 1.sp
+                text = digit.toString(),
+                color = OppoColors.PureWhite,
+                fontSize = 27.sp,
+                fontWeight = FontWeight.Normal,
+                lineHeight = 30.sp
             )
+            if (letters.isNotEmpty()) {
+                Text(
+                    text = letters,
+                    color = OppoColors.SecondaryText,
+                    fontSize = 9.5.sp,
+                    letterSpacing = 1.sp,
+                    lineHeight = 11.sp
+                )
+            }
         }
     }
 }
@@ -588,7 +672,7 @@ private fun playDtmfTone(toneGen: ToneGenerator?, digit: Char) {
         '#' -> ToneGenerator.TONE_DTMF_P
         else -> return
     }
-    runCatching { toneGen?.startTone(tone, 90) }
+    runCatching { toneGen?.startTone(tone, 80) }
 }
 
 private fun matchesT9(name: String, query: String): Boolean {

@@ -3,18 +3,26 @@ package com.xcluice.oppocaller
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.telecom.TelecomManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -43,7 +51,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.BLACK),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.parseColor("#212121"))
+        )
         handleDialIntent(intent)
 
         val prefs = AppPrefs(this)
@@ -124,7 +135,19 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(OppoColors.Black)
                 ) {
-                    Crossfade(targetState = currentScreen, label = "screen_nav") { screen ->
+                    AnimatedContent(
+                        targetState = currentScreen,
+                        transitionSpec = {
+                            if (targetState is AppScreen.Home) {
+                                (slideInHorizontally(tween(220)) { -it / 4 } + fadeIn(tween(220))) togetherWith
+                                    (slideOutHorizontally(tween(220)) { it } + fadeOut(tween(180)))
+                            } else {
+                                (slideInHorizontally(tween(240)) { it } + fadeIn(tween(220))) togetherWith
+                                    (slideOutHorizontally(tween(220)) { -it / 4 } + fadeOut(tween(180)))
+                            }
+                        },
+                        label = "coloros_nav"
+                    ) { screen ->
                         when (screen) {
                             is AppScreen.Home -> {
                                 Scaffold(

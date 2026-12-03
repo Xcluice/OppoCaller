@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -21,15 +22,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.xcluice.oppocaller.data.CallDirection
 import com.xcluice.oppocaller.data.CallLogItem
 import com.xcluice.oppocaller.data.ContactItem
@@ -59,6 +59,7 @@ fun ContactDetailScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showPhotoOptions by remember { mutableStateOf(false) }
     var isStarred by remember(contact.id, contact.isStarred) { mutableStateOf(contact.isStarred) }
+    val haptics = LocalHapticFeedback.current
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -85,197 +86,183 @@ fun ContactDetailScreen(
             .navigationBarsPadding()
             .padding(bottom = 28.dp)
     ) {
-        Box(
+        // Top action bar: Back, Star, Edit, Overflow (100% OPPO Contact Detail)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (hasPhoto) 300.dp else 210.dp)
-                .clickable { showPhotoOptions = true }
+                .statusBarsPadding()
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (hasPhoto) {
-                AsyncImage(
-                    model = contact.effectivePhotoModel,
-                    contentDescription = contact.displayName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = OppoColors.White
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(96.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
-                            )
-                        )
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(110.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, OppoColors.Black)
-                            )
-                        )
-                )
-            } else {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(contentAlignment = Alignment.BottomEnd) {
-                        ContactAvatar(
-                            photoModel = null,
-                            displayName = contact.displayName,
-                            size = 104.dp
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(OppoColors.ElevatedBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CameraAlt,
-                                contentDescription = "Set contact photo",
-                                tint = OppoColors.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Tap to set contact picture",
-                        color = OppoColors.SecondaryText,
-                        fontSize = 11.5.sp
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            if (contact.id > 0L) {
+                IconButton(onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    isStarred = !isStarred
+                    onToggleStar(isStarred)
+                }) {
+                    Icon(
+                        imageVector = if (isStarred) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        contentDescription = "Favorite",
+                        tint = if (isStarred) OppoColors.StarYellow else OppoColors.White
                     )
                 }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = onEditContact) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = "Edit contact",
                         tint = OppoColors.White
                     )
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                if (contact.id > 0L) {
-                    IconButton(onClick = {
-                        isStarred = !isStarred
-                        onToggleStar(isStarred)
-                    }) {
-                        Icon(
-                            imageVector = if (isStarred) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                            contentDescription = "Favorite",
-                            tint = if (isStarred) OppoColors.StarYellow else OppoColors.White
-                        )
-                    }
-                    IconButton(onClick = onEditContact) {
-                        Icon(
-                            imageVector = Icons.Filled.Edit,
-                            contentDescription = "Edit contact",
-                            tint = OppoColors.White
-                        )
-                    }
+            }
+            Box {
+                IconButton(onClick = { showMenu = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = "More",
+                        tint = OppoColors.White
+                    )
                 }
-                Box {
-                    IconButton(onClick = { showMenu = true }) {
-                        Icon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = "More",
-                            tint = OppoColors.White
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                        containerColor = OppoColors.ElevatedBg
-                    ) {
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                    containerColor = OppoColors.ElevatedBg,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Change contact picture", color = OppoColors.White, fontSize = 15.sp) },
+                        onClick = {
+                            showMenu = false
+                            launchPhotoPicker()
+                        }
+                    )
+                    if (hasPhoto) {
                         DropdownMenuItem(
-                            text = { Text("Change contact picture", color = OppoColors.White) },
+                            text = { Text("Remove contact picture", color = OppoColors.White, fontSize = 15.sp) },
                             onClick = {
                                 showMenu = false
-                                launchPhotoPicker()
+                                onRemoveContactPhoto()
                             }
                         )
-                        if (hasPhoto) {
-                            DropdownMenuItem(
-                                text = { Text("Remove contact picture", color = OppoColors.White) },
-                                onClick = {
-                                    showMenu = false
-                                    onRemoveContactPhoto()
-                                }
-                            )
-                        }
-                        if (primaryNum.isNotBlank()) {
-                            DropdownMenuItem(
-                                text = { Text("Block number", color = OppoColors.MissedRed) },
-                                onClick = {
-                                    showMenu = false
-                                    onBlockNumber(primaryNum)
-                                }
-                            )
-                        }
+                    }
+                    if (primaryNum.isNotBlank()) {
+                        DropdownMenuItem(
+                            text = { Text("Block number", color = OppoColors.MissedRed, fontSize = 15.sp) },
+                            onClick = {
+                                showMenu = false
+                                onBlockNumber(primaryNum)
+                            }
+                        )
                     }
                 }
             }
         }
 
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Centered circular contact picture right at the top — 100% matching OPPO Contact Detail
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(contentAlignment = Alignment.BottomEnd) {
+                ContactAvatar(
+                    photoModel = contact.effectivePhotoModel,
+                    displayName = contact.displayName,
+                    size = 104.dp,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showPhotoOptions = true
+                        }
+                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(OppoColors.ElevatedBg)
+                        .border(1.5.dp, OppoColors.Black, CircleShape)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showPhotoOptions = true
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CameraAlt,
+                        contentDescription = "Set contact picture",
+                        tint = OppoColors.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Bold Contact Name
         Text(
             text = contact.displayName,
-            color = OppoColors.White,
-            fontSize = 25.sp,
+            color = OppoColors.PureWhite,
+            fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 4.dp)
+                .padding(horizontal = 24.dp)
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
+        // 3 OPPO Green Circular Action Buttons: Call, Message, Video (clean circular ripples)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 36.dp),
+                .padding(horizontal = 32.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             OppoActionCircle(
                 label = "Call",
                 icon = Icons.Filled.Call,
-                onClick = { if (primaryNum.isNotBlank()) onPlaceCall(primaryNum) }
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (primaryNum.isNotBlank()) onPlaceCall(primaryNum)
+                }
             )
             OppoActionCircle(
                 label = "Message",
                 icon = Icons.AutoMirrored.Filled.Message,
-                onClick = { if (primaryNum.isNotBlank()) onSendSms(primaryNum) }
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (primaryNum.isNotBlank()) onSendSms(primaryNum)
+                }
             )
             OppoActionCircle(
                 label = "Video",
                 icon = Icons.Filled.Videocam,
-                onClick = { if (primaryNum.isNotBlank()) onVideoCall(primaryNum) }
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (primaryNum.isNotBlank()) onVideoCall(primaryNum)
+                }
             )
         }
 
         Spacer(modifier = Modifier.height(26.dp))
 
+        // CALL LOGS Section
         if (contactCallLogs.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    .padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -291,8 +278,11 @@ fun ContactDetailScreen(
                         text = if (showAllLogs) "Show less" else "View all",
                         color = OppoColors.White,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable { showAllLogs = !showAllLogs }
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showAllLogs = !showAllLogs }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -307,6 +297,7 @@ fun ContactDetailScreen(
             )
         }
 
+        // Phone Numbers List
         contact.phoneNumbers.forEachIndexed { idx, entry ->
             val isRecent = recentNumber != null &&
                 entry.number.filter { it.isDigit() }.takeLast(10) ==
@@ -316,7 +307,7 @@ fun ContactDetailScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onPlaceCall(entry.number) }
-                    .padding(horizontal = 20.dp, vertical = 11.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (idx == 0) {
@@ -336,7 +327,7 @@ fun ContactDetailScreen(
                             text = entry.number,
                             color = OppoColors.White,
                             fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                         if (isRecent) {
                             Spacer(modifier = Modifier.width(8.dp))
@@ -366,7 +357,7 @@ fun ContactDetailScreen(
         }
 
         if (primaryNum.isNotBlank()) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             MessagingAppSection(
                 appName = "Telegram",
                 badgeColor = OppoColors.TelegramBlue,
@@ -375,7 +366,7 @@ fun ContactDetailScreen(
                 onAction = { onOpenTelegram(primaryNum) }
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             MessagingAppSection(
                 appName = "WhatsApp",
@@ -386,8 +377,9 @@ fun ContactDetailScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
+        // Save location row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -406,7 +398,7 @@ fun ContactDetailScreen(
                     text = contact.saveLocations.joinToString(", "),
                     color = OppoColors.White,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = "Save location",
@@ -421,33 +413,38 @@ fun ContactDetailScreen(
         AlertDialog(
             onDismissRequest = { showPhotoOptions = false },
             containerColor = OppoColors.ElevatedBg,
+            shape = RoundedCornerShape(20.dp),
             title = {
-                Text("Contact Picture", color = OppoColors.White, fontWeight = FontWeight.Bold)
+                Text("Contact Picture", color = OppoColors.PureWhite, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             },
             text = {
                 Column {
                     Text(
                         text = "Choose picture from Gallery",
                         color = OppoColors.White,
+                        fontSize = 15.sp,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable {
                                 showPhotoOptions = false
                                 launchPhotoPicker()
                             }
-                            .padding(vertical = 12.dp)
+                            .padding(horizontal = 6.dp, vertical = 13.dp)
                     )
                     if (hasPhoto) {
                         Text(
                             text = "Remove custom picture",
                             color = OppoColors.MissedRed,
+                            fontSize = 15.sp,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable {
                                     showPhotoOptions = false
                                     onRemoveContactPhoto()
                                 }
-                                .padding(vertical = 12.dp)
+                                .padding(horizontal = 6.dp, vertical = 13.dp)
                         )
                     }
                 }
@@ -467,25 +464,23 @@ private fun OppoActionCircle(
     icon: ImageVector,
     onClick: () -> Unit
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable(onClick = onClick)
-    ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .background(OppoColors.ActionGreen),
+                .background(OppoColors.ActionGreen)
+                .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = OppoColors.White,
+                tint = OppoColors.PureWhite,
                 modifier = Modifier.size(22.dp)
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(7.dp))
         Text(
             text = label,
             color = OppoColors.SecondaryText,
@@ -522,7 +517,7 @@ private fun ContactDetailCallLogRow(log: CallLogItem) {
                 text = Formatters.formatDetailDateTime(log.dateMillis),
                 color = OppoColors.White,
                 fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -575,7 +570,7 @@ private fun MessagingAppSection(
                 Icon(
                     imageVector = badgeIcon,
                     contentDescription = appName,
-                    tint = OppoColors.White,
+                    tint = OppoColors.PureWhite,
                     modifier = Modifier.size(12.dp)
                 )
             }
@@ -593,11 +588,11 @@ private fun MessagingAppSection(
                 text = label,
                 color = OppoColors.White,
                 fontSize = 15.5.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onAction)
-                    .padding(start = 58.dp, end = 20.dp, top = 11.dp, bottom = 11.dp)
+                    .padding(start = 58.dp, end = 20.dp, top = 12.dp, bottom = 12.dp)
             )
         }
     }

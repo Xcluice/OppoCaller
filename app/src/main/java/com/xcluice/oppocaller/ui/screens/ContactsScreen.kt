@@ -2,6 +2,7 @@ package com.xcluice.oppocaller.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,7 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +45,7 @@ fun ContactsScreen(
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
 
     val filtered = remember(contacts, searchQuery) {
         if (searchQuery.isBlank()) contacts
@@ -103,20 +107,20 @@ fun ContactsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(start = 12.dp, end = 6.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (isSearching) {
                     TextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search contacts", color = OppoColors.SecondaryText) },
+                        placeholder = { Text("Search contacts", color = OppoColors.SecondaryText, fontSize = 15.sp) },
                         singleLine = true,
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = OppoColors.CardBg,
                             unfocusedContainerColor = OppoColors.CardBg,
-                            focusedTextColor = OppoColors.White,
-                            unfocusedTextColor = OppoColors.White,
+                            focusedTextColor = OppoColors.PureWhite,
+                            unfocusedTextColor = OppoColors.PureWhite,
                             focusedIndicatorColor = Color.Transparent,
                             unfocusedIndicatorColor = Color.Transparent
                         ),
@@ -140,7 +144,7 @@ fun ContactsScreen(
                             imageVector = Icons.Filled.Search,
                             contentDescription = "Search contacts",
                             tint = OppoColors.White,
-                            modifier = Modifier.size(25.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -156,17 +160,18 @@ fun ContactsScreen(
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        containerColor = OppoColors.ElevatedBg
+                        containerColor = OppoColors.ElevatedBg,
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Settings", color = OppoColors.White) },
+                            text = { Text("Settings", color = OppoColors.White, fontSize = 15.sp) },
                             onClick = {
                                 showMenu = false
                                 onOpenSettings()
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Refresh", color = OppoColors.White) },
+                            text = { Text("Refresh", color = OppoColors.White, fontSize = 15.sp) },
                             onClick = {
                                 showMenu = false
                                 onRefresh()
@@ -180,9 +185,10 @@ fun ContactsScreen(
                 Text(
                     text = "Contacts",
                     color = OppoColors.White,
-                    fontSize = 34.sp,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 20.dp, bottom = 12.dp)
+                    letterSpacing = (-0.5).sp,
+                    modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 12.dp)
                 )
             }
 
@@ -190,8 +196,8 @@ fun ContactsScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(end = 22.dp),
-                contentPadding = PaddingValues(bottom = 92.dp)
+                    .padding(end = 24.dp),
+                contentPadding = PaddingValues(bottom = 96.dp)
             ) {
                 if (!isSearching) {
                     item(key = "my_profile") {
@@ -237,7 +243,7 @@ fun ContactsScreen(
                         Text(
                             text = section,
                             color = OppoColors.White,
-                            fontSize = 15.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp)
                         )
@@ -249,22 +255,36 @@ fun ContactsScreen(
             }
         }
 
+        // Smooth unified tap + drag A-Z index rail (clear of FAB at bottom)
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(top = 96.dp, bottom = 68.dp, end = 4.dp)
-                .width(20.dp)
+                .padding(top = 112.dp, bottom = 88.dp, end = 2.dp)
+                .width(24.dp)
+                .pointerInput(sectionPositions) {
+                    detectTapGestures { offset ->
+                        val frac = (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 0.999f)
+                        val letter = indexRail[(frac * indexRail.size).toInt()]
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        sectionPositions[letter]?.let { pos ->
+                            scope.launch { listState.scrollToItem(pos) }
+                        }
+                    }
+                }
                 .pointerInput(sectionPositions) {
                     detectVerticalDragGestures(
                         onDragEnd = { activeIndexChar = null },
                         onDragCancel = { activeIndexChar = null },
                         onVerticalDrag = { change, _ ->
+                            change.consume()
                             val frac = (change.position.y / size.height.coerceAtLeast(1))
                                 .coerceIn(0f, 0.999f)
                             val letter = indexRail[(frac * indexRail.size).toInt()]
-                            activeIndexChar = letter
-                            sectionPositions[letter]?.let { pos ->
-                                scope.launch { listState.scrollToItem(pos) }
+                            if (activeIndexChar != letter) {
+                                activeIndexChar = letter
+                                sectionPositions[letter]?.let { pos ->
+                                    scope.launch { listState.scrollToItem(pos) }
+                                }
                             }
                         }
                     )
@@ -275,15 +295,10 @@ fun ContactsScreen(
             indexRail.forEach { ch ->
                 Text(
                     text = ch,
-                    color = if (activeIndexChar == ch) OppoColors.White else OppoColors.SecondaryText,
+                    color = if (activeIndexChar == ch) OppoColors.PureWhite else OppoColors.SecondaryText,
                     fontSize = 9.5.sp,
                     fontWeight = if (activeIndexChar == ch) FontWeight.Bold else FontWeight.Medium,
-                    lineHeight = 11.sp,
-                    modifier = Modifier.clickable {
-                        sectionPositions[ch]?.let { pos ->
-                            scope.launch { listState.scrollToItem(pos) }
-                        }
-                    }
+                    lineHeight = 11.sp
                 )
             }
         }
@@ -292,14 +307,14 @@ fun ContactsScreen(
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(64.dp)
+                    .size(62.dp)
                     .clip(CircleShape)
-                    .background(OppoColors.FabSlateBlue.copy(alpha = 0.92f)),
+                    .background(OppoColors.FabSlateBlue.copy(alpha = 0.94f)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = ch,
-                    color = OppoColors.White,
+                    color = OppoColors.PureWhite,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -307,19 +322,23 @@ fun ContactsScreen(
         }
 
         FloatingActionButton(
-            onClick = onAddContact,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onAddContact()
+            },
             shape = CircleShape,
             containerColor = OppoColors.FabSlateBlue,
-            contentColor = OppoColors.White,
+            contentColor = OppoColors.PureWhite,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 20.dp)
-                .size(56.dp)
+                .padding(end = 18.dp, bottom = 18.dp)
+                .size(54.dp)
         ) {
             Icon(
                 imageVector = Icons.Filled.Add,
                 contentDescription = "New contact",
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(26.dp)
             )
         }
     }
@@ -349,8 +368,8 @@ private fun QuickContactRow(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = OppoColors.White,
-                modifier = Modifier.size(22.dp)
+                tint = OppoColors.PureWhite,
+                modifier = Modifier.size(21.dp)
             )
         }
         Spacer(modifier = Modifier.width(16.dp))
@@ -358,7 +377,7 @@ private fun QuickContactRow(
             text = title,
             color = OppoColors.White,
             fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.SemiBold
         )
     }
 }
@@ -385,7 +404,7 @@ private fun ContactListRow(
             text = contact.displayName,
             color = OppoColors.White,
             fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
