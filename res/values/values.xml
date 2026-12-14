@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Phone</string>
+  <color name="ink">#111111</color>
+  <color name="night">#0E0E0E</color>
+  <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@android:color/white</item>
+    <item name="android:statusBarColor">#FFFFFF</item>
+    <item name="android:navigationBarColor">#000000</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:colorAccent">@color/ink</item>
+    <item name="android:colorControlHighlight">@android:color/transparent</item>
+  </style>
+  <style name="App.Dark" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/night</item>
+    <item name="android:statusBarColor">#0E0E0E</item>
+    <item name="android:navigationBarColor">#0E0E0E</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:colorAccent">#F2F2F2</item>
+    <item name="android:colorControlHighlight">@android:color/transparent</item>
+  </style>
+  <style name="App.Contact" parent="App">
+    <item name="android:statusBarColor">#111111</item>
+    <item name="android:windowLightStatusBar">false</item>
+  </style>
+  <style name="App.Call" parent="App">
+    <item name="android:windowBackground">@color/ink</item>
+    <item name="android:statusBarColor">#111111</item>
+    <item name="android:navigationBarColor">#111111</item>
+    <item name="android:windowLightStatusBar">false</item>
+  </style>
+</resources>
