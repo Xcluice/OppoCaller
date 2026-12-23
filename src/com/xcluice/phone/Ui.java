@@ -14,8 +14,8 @@ import java.io.InputStream;
 
 final class Ui {
     static final int WHITE = 0xFFFFFFFF, NIGHT = 0xFF111111, GREEN = 0xFF1F9D55, RED = 0xFFD64541;
-    // Theme colours: INK is the foreground, BG the page. apply() sets them.
-    static int INK, BG, GREY, SOFT, CARD;
+    // Theme colours: INK is the foreground, BG the page. apply() updates them.
+    static int INK = NIGHT, BG = WHITE, GREY = 0xFF7A7A7A, SOFT = 0xFFF2F2F2, CARD = 0xFFFAFAFA;
 
     static boolean dark(Context c) { return Prefs.on(c, "dark"); }
 
@@ -118,6 +118,14 @@ final class Ui {
         return g;
     }
 
+    static GradientDrawable glass(int fillColor, int strokeColor, int strokePx, float radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fillColor);
+        g.setCornerRadius(radius);
+        if (strokePx > 0) g.setStroke(strokePx, strokeColor);
+        return g;
+    }
+
     static LinearLayout column(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -136,7 +144,7 @@ final class Ui {
         v.setOnTouchListener(new View.OnTouchListener() {
             public boolean onTouch(View view, MotionEvent e) {
                 if (e.getAction() == MotionEvent.ACTION_DOWN) {
-                    view.animate().scaleX(.94f).scaleY(.94f).setDuration(80).start();
+                    view.animate().scaleX(.93f).scaleY(.93f).setDuration(80).start();
                 } else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
                     view.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(new OvershootInterpolator(3f)).start();
                 }
@@ -270,16 +278,92 @@ final class Ui {
                     if (i == 0) h.moveTo(x, y); else h.lineTo(x, y);
                 }
                 h.close(); c.drawPath(h, p);
+            } else if (name.equals("mic")) {
+                fill();
+                c.drawRoundRect(new RectF(9.2f, 3.2f, 14.8f, 13.6f), 2.8f, 2.8f, p);
+                stroke();
+                c.drawArc(new RectF(6, 6.2f, 18, 17), 0, 180, false, p);
+                c.drawLine(12, 17, 12, 20.8f, p);
+                c.drawLine(9, 20.8f, 15, 20.8f, p);
             } else if (name.equals("mute")) {
                 stroke(); c.drawRoundRect(new RectF(9, 3, 15, 14), 3, 3, p);
                 c.drawArc(new RectF(6, 6, 18, 17), 0, 180, false, p);
                 c.drawLine(12, 17, 12, 21, p); c.drawLine(4, 4, 20, 20, p);
             } else if (name.equals("speaker")) {
-                stroke();
-                h.moveTo(3, 9); h.lineTo(7, 9); h.lineTo(12, 5); h.lineTo(12, 19); h.lineTo(7, 15); h.lineTo(3, 15); h.close();
+                fill();
+                h.moveTo(3.5f, 9.2f); h.lineTo(7.4f, 9.2f); h.lineTo(12.2f, 5.2f); h.lineTo(12.2f, 18.8f); h.lineTo(7.4f, 14.8f); h.lineTo(3.5f, 14.8f); h.close();
                 c.drawPath(h, p);
-                c.drawArc(new RectF(10, 8, 18, 16), -55, 110, false, p);
-                c.drawArc(new RectF(8, 4, 22, 20), -55, 110, false, p);
+                stroke();
+                c.drawArc(new RectF(10.5f, 8.2f, 17.5f, 15.8f), -50, 100, false, p);
+                c.drawArc(new RectF(8.5f, 4.8f, 21f, 19.2f), -50, 100, false, p);
+            } else if (name.equals("video")) {
+                fill();
+                c.drawRoundRect(new RectF(2.8f, 6.5f, 15.2f, 17.5f), 2.6f, 2.6f, p);
+                h.moveTo(15.6f, 10.2f); h.lineTo(21.2f, 6.8f); h.lineTo(21.2f, 17.2f); h.lineTo(15.6f, 13.8f); h.close();
+                c.drawPath(h, p);
+            } else if (name.equals("video_off")) {
+                stroke();
+                c.drawRoundRect(new RectF(3, 6.8f, 15, 17.2f), 2.4f, 2.4f, p);
+                h.moveTo(15.5f, 10.4f); h.lineTo(21, 7.2f); h.lineTo(21, 16.8f); h.lineTo(15.5f, 13.6f); h.close();
+                c.drawPath(h, p);
+                c.drawLine(3.5f, 3.5f, 20.5f, 20.5f, p);
+            } else if (name.equals("more")) {
+                fill();
+                c.drawCircle(6, 12, 1.9f, p);
+                c.drawCircle(12, 12, 1.9f, p);
+                c.drawCircle(18, 12, 1.9f, p);
+            } else if (name.equals("bluetooth")) {
+                stroke();
+                h.moveTo(7, 7.5f); h.lineTo(17, 16.5f); h.lineTo(12, 20.5f); h.lineTo(12, 3.5f); h.lineTo(17, 7.5f); h.lineTo(7, 16.5f);
+                c.drawPath(h, p);
+            } else if (name.equals("headset")) {
+                stroke();
+                c.drawArc(new RectF(4.5f, 4.5f, 19.5f, 19.5f), 180, 180, false, p);
+                c.drawRoundRect(new RectF(3.5f, 12, 7, 18.5f), 1.6f, 1.6f, p);
+                c.drawRoundRect(new RectF(17, 12, 20.5f, 18.5f), 1.6f, 1.6f, p);
+            } else if (name.equals("merge")) {
+                stroke();
+                c.drawLine(12, 4.5f, 12, 13.5f, p);
+                c.drawLine(12, 4.5f, 8.5f, 8, p);
+                c.drawLine(12, 4.5f, 15.5f, 8, p);
+                c.drawLine(12, 13.5f, 6.5f, 19.5f, p);
+                c.drawLine(12, 13.5f, 17.5f, 19.5f, p);
+            } else if (name.equals("swap")) {
+                stroke();
+                c.drawLine(6, 8.5f, 18, 8.5f, p);
+                c.drawLine(14.5f, 5, 18, 8.5f, p);
+                c.drawLine(14.5f, 12, 18, 8.5f, p);
+                c.drawLine(18, 15.5f, 6, 15.5f, p);
+                c.drawLine(9.5f, 12, 6, 15.5f, p);
+                c.drawLine(9.5f, 19, 6, 15.5f, p);
+            } else if (name.equals("split")) {
+                stroke();
+                c.drawLine(12, 19.5f, 12, 12, p);
+                c.drawLine(12, 12, 6.5f, 6, p);
+                c.drawLine(6.5f, 6, 6.5f, 10, p);
+                c.drawLine(6.5f, 6, 10.5f, 6, p);
+                c.drawLine(12, 12, 17.5f, 6, p);
+                c.drawLine(17.5f, 6, 17.5f, 10, p);
+                c.drawLine(17.5f, 6, 13.5f, 6, p);
+            } else if (name.equals("people")) {
+                stroke();
+                c.drawCircle(9, 8.2f, 3.1f, p);
+                h.moveTo(3.2f, 19.2f);
+                h.cubicTo(3.2f, 13.8f, 14.8f, 13.8f, 14.8f, 19.2f);
+                c.drawPath(h, p);
+                c.drawCircle(16.2f, 9.2f, 2.4f, p);
+                Path h2 = new Path();
+                h2.moveTo(14.5f, 14.2f);
+                h2.cubicTo(17.5f, 14.2f, 20.8f, 15.8f, 20.8f, 19.2f);
+                c.drawPath(h2, p);
+            } else if (name.equals("flip_cam")) {
+                stroke();
+                c.drawArc(new RectF(4.5f, 5.5f, 19.5f, 18.5f), -150, 120, false, p);
+                c.drawLine(18, 7.5f, 15, 7.2f, p);
+                c.drawLine(18, 7.5f, 17.6f, 10.5f, p);
+                c.drawArc(new RectF(4.5f, 5.5f, 19.5f, 18.5f), 30, 120, false, p);
+                c.drawLine(6, 16.5f, 9, 16.8f, p);
+                c.drawLine(6, 16.5f, 6.4f, 13.5f, p);
             } else if (name.equals("hold")) {
                 stroke(); c.drawLine(9, 6, 9, 18, p); c.drawLine(15, 6, 15, 18, p);
             } else if (name.equals("close")) {
@@ -354,6 +438,7 @@ final class Ui {
         private BitmapShader shader;
         private Bitmap shaderFor;
         private final Matrix m = new Matrix();
+        private int fallbackBg, fallbackFg;
 
         private final int px;
 
@@ -364,6 +449,12 @@ final class Ui {
             super(c);
             this.px = px;
             p.setFilterBitmap(true);
+        }
+
+        void setFallbackColors(int bg, int fg) {
+            fallbackBg = bg;
+            fallbackFg = fg;
+            invalidate();
         }
 
         void set(String name, final String uri) {
@@ -398,9 +489,9 @@ final class Ui {
                 c.drawCircle(x, y, r, p);
                 p.setShader(null);
             } else {
-                p.setColor(SOFT);
+                p.setColor(fallbackBg != 0 ? fallbackBg : SOFT);
                 c.drawCircle(x, y, r, p);
-                p.setColor(INK);
+                p.setColor(fallbackFg != 0 ? fallbackFg : INK);
                 p.setTextAlign(Paint.Align.CENTER);
                 p.setTextSize(r * .9f);
                 c.drawText(letter, x, y - (p.ascent() + p.descent()) / 2, p);

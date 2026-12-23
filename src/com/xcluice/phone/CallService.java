@@ -9,6 +9,7 @@ import android.os.Build;
 import android.telecom.Call;
 import android.telecom.CallAudioState;
 import android.telecom.InCallService;
+import android.telecom.VideoProfile;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -44,18 +45,210 @@ public class CallService extends InCallService {
             changed();
         }
         @Override public void onDetailsChanged(Call call, Call.Details d) { changed(); }
+        @Override public void onParentChanged(Call call, Call parent) { changed(); }
+        @Override public void onChildrenChanged(Call call, List<Call> children) { changed(); }
+        @Override public void onConferenceableCallsChanged(Call call, List<Call> conferenceableCalls) { changed(); }
+        @Override public void onVideoCallChanged(Call call, InCallService.VideoCall videoCall) { changed(); }
     };
 
-    /** The call the screen should show: ringing first, then anything not on hold. */
+    /** All top-level calls (excludes individual conference children whose parent is set). */
+    static List<Call> topLevelCalls() {
+        List<Call> out = new ArrayList<Call>();
+        for (Call c : calls) {
+            if (c.getParent() == null && c.getState() != Call.STATE_DISCONNECTED) out.add(c);
+        }
+        return out;
+    }
+
+    /** Any top-level ringing call (used for both standalone incoming calls and call waiting). */
+    static Call ringingCall() {
+        for (Call c : calls) {
+            if (c.getParent() == null && c.getState() == Call.STATE_RINGING) return c;
+        }
+        return null;
+    }
+
+    /** Primary ongoing call (dialing, active, or holding), or null if only ringing/empty. */
+    static Call ongoingPrimary() {
+        List<Call> top = topLevelCalls();
+        for (Call c : top) {
+            int s = c.getState();
+            if (s == Call.STATE_DIALING || s == Call.STATE_CONNECTING || s == 8 /* SELECT_PHONE_ACCOUNT */) return c;
+        }
+        for (Call c : top) if (c.getState() == Call.STATE_ACTIVE) return c;
+        for (Call c : top) if (c.getState() == Call.STATE_HOLDING) return c;
+        return null;
+    }
+
+    /** Secondary top-level call (e.g. call on hold while another is active/dialing). */
+    static Call secondary() {
+        Call p = ongoingPrimary();
+        if (p == null) return null;
+        for (Call c : topLevelCalls()) {
+            if (c != p && c.getState() != Call.STATE_RINGING) return c;
+        }
+        return null;
+    }
+
+    /** The call the screen or notification should focus on: ringing first if no ongoing, else primary ongoing. */
     static Call current() {
-        for (Call c : calls) if (c.getState() == Call.STATE_RINGING) return c;
-        for (Call c : calls) if (c.getState() != Call.STATE_HOLDING && c.getState() != Call.STATE_DISCONNECTED) return c;
+        Call ongoing = ongoingPrimary();
+        Call ring = ringingCall();
+        if (ring != null && ongoing == null) return ring;
+        if (ongoing != null) return ongoing;
+        if (ring != null) return ring;
+        for (Call c : calls) if (c.getParent() == null) return c;
         return calls.isEmpty() ? null : calls.get(0);
+    }
+
+    static boolean isConference(Call c) {
+        if (c == null) return false;
+        Call.Details d = c.getDetails();
+        if (d != null && (d.getCallProperties() & Call.Details.PROPERTY_CONFERENCE) != 0) return true;
+        List<Call> kids = c.getChildren();
+        return kids != null && !kids.isEmpty();
+    }
+
+    /** Non-disconnected child calls belonging to a conference call. */
+    static List<Call> participants(Call c) {
+        List<Call> out = new ArrayList<Call>();
+        if (c == null) return out;
+        List<Call> kids = c.getChildren();
+        if (kids != null) {
+            for (Call k : kids) {
+                if (k != null && k.getState() != Call.STATE_DISCONNECTED) out.add(k);
+            }
+        }
+        return out;
+    }
+
+    static boolean hasCap(Call c, int cap) {
+        return c != null && c.getDetails() != null && (c.getDetails().getCallCapabilities() & cap) != 0;
+    }
+
+    static boolean canHold(Call c) {
+        return hasCap(c, Call.Details.CAPABILITY_HOLD) || hasCap(c, Call.Details.CAPABILITY_SUPPORT_HOLD);
+    }
+
+    static boolean canMerge() {
+        Call p = ongoingPrimary();
+        Call s = secondary();
+        if (p == null) return false;
+        if (hasCap(p, Call.Details.CAPABILITY_MERGE_CONFERENCE)) return true;
+        List<Call> pConf = p.getConferenceableCalls();
+        if (pConf != null && !pConf.isEmpty()) return true;
+        if (s != null) {
+            if (hasCap(s, Call.Details.CAPABILITY_MERGE_CONFERENCE)) return true;
+            List<Call> sConf = s.getConferenceableCalls();
+            if (sConf != null && !sConf.isEmpty()) return true;
+            int ps = p.getState(), ss = s.getState();
+            if ((ps == Call.STATE_ACTIVE && ss == Call.STATE_HOLDING)
+                    || (ps == Call.STATE_HOLDING && ss == Call.STATE_ACTIVE)) return true;
+        }
+        return false;
+    }
+
+    static void merge() {
+        Call p = ongoingPrimary();
+        Call s = secondary();
+        if (p == null) return;
+        try {
+            if (hasCap(p, Call.Details.CAPABILITY_MERGE_CONFERENCE)) {
+                p.mergeConference();
+                return;
+            }
+            List<Call> pConf = p.getConferenceableCalls();
+            if (pConf != null && !pConf.isEmpty()) {
+                p.conference(pConf.get(0));
+                return;
+            }
+            if (s != null) {
+                if (hasCap(s, Call.Details.CAPABILITY_MERGE_CONFERENCE)) {
+                    s.mergeConference();
+                    return;
+                }
+                List<Call> sConf = s.getConferenceableCalls();
+                if (sConf != null && !sConf.isEmpty()) {
+                    s.conference(sConf.get(0));
+                    return;
+                }
+                p.conference(s);
+            }
+        } catch (Throwable t) {
+            if (instance != null) Diag.crash(instance, "merge", t);
+        }
+    }
+
+    static boolean canSwap() {
+        Call p = ongoingPrimary();
+        Call s = secondary();
+        if (p == null) return false;
+        if (hasCap(p, Call.Details.CAPABILITY_SWAP_CONFERENCE)) return true;
+        return s != null && (s.getState() == Call.STATE_HOLDING || p.getState() == Call.STATE_HOLDING);
+    }
+
+    static void swap() {
+        Call p = ongoingPrimary();
+        Call s = secondary();
+        if (p == null) return;
+        try {
+            if (hasCap(p, Call.Details.CAPABILITY_SWAP_CONFERENCE)) {
+                p.swapConference();
+                return;
+            }
+            if (s != null) {
+                if (s.getState() == Call.STATE_HOLDING) s.unhold();
+                else if (p.getState() == Call.STATE_HOLDING) p.unhold();
+                else p.hold();
+            }
+        } catch (Throwable t) {
+            if (instance != null) Diag.crash(instance, "swap", t);
+        }
+    }
+
+    static boolean canManageConference(Call c) {
+        if (!isConference(c)) return false;
+        return !participants(c).isEmpty() || hasCap(c, Call.Details.CAPABILITY_MANAGE_CONFERENCE);
+    }
+
+    static boolean canSplit(Call child) {
+        return hasCap(child, Call.Details.CAPABILITY_SEPARATE_FROM_CONFERENCE);
+    }
+
+    static boolean canDisconnectChild(Call child) {
+        return hasCap(child, Call.Details.CAPABILITY_DISCONNECT_FROM_CONFERENCE);
+    }
+
+    static boolean isVideoCall(Call c) {
+        return c != null && c.getDetails() != null && VideoProfile.isVideo(c.getDetails().getVideoState());
+    }
+
+    static boolean canUpgradeVideo(Call c) {
+        if (c == null || c.getVideoCall() == null) return false;
+        if (isVideoCall(c)) return true;
+        return hasCap(c, Call.Details.CAPABILITY_SUPPORTS_VT_LOCAL_TX)
+                && hasCap(c, Call.Details.CAPABILITY_SUPPORTS_VT_REMOTE_RX);
     }
 
     static String number(Call c) {
         if (c == null || c.getDetails() == null || c.getDetails().getHandle() == null) return "";
         return c.getDetails().getHandle().getSchemeSpecificPart();
+    }
+
+    static String displayName(Context ctx, Call c) {
+        if (c == null) return "";
+        if (isConference(c)) {
+            int count = participants(c).size();
+            return count > 0 ? "Conference (" + count + ")" : "Conference call";
+        }
+        String n = number(c);
+        String[] hit = Data.lookup(ctx, n);
+        if (hit != null && hit[1] != null && hit[1].length() > 0) return hit[1];
+        if (c.getDetails() != null && c.getDetails().getCallerDisplayName() != null
+                && c.getDetails().getCallerDisplayName().length() > 0) {
+            return c.getDetails().getCallerDisplayName();
+        }
+        return n.length() > 0 ? n : "Unknown";
     }
 
     @Override public void onCreate() {
@@ -78,10 +271,12 @@ public class CallService extends InCallService {
                 return;
             }
             if (call.getState() != Call.STATE_RINGING) outgoing.add(call);
-            calls.add(call);
-            call.registerCallback(callback);
+            if (!calls.contains(call)) {
+                calls.add(call);
+                call.registerCallback(callback);
+            }
             changed();
-            if (call.getState() != Call.STATE_RINGING) openScreen();
+            if (call.getParent() == null && call.getState() != Call.STATE_RINGING) openScreen();
         } catch (Throwable t) {
             Diag.crash(this, "onCallAdded", t);
             if (!calls.contains(call)) {
@@ -179,7 +374,7 @@ public class CallService extends InCallService {
 
     private final Runnable autoAnswer = new Runnable() {
         public void run() {
-            Call c = current();
+            Call c = ringingCall();
             CallAudioState a = getCallAudioState();
             int headset = CallAudioState.ROUTE_BLUETOOTH | CallAudioState.ROUTE_WIRED_HEADSET;
             if (c != null && c.getState() == Call.STATE_RINGING && a != null && (a.getSupportedRouteMask() & headset) != 0)
@@ -203,8 +398,8 @@ public class CallService extends InCallService {
 
     private void changed() {
         try {
-            Call now = current();
-            alert(now != null && now.getState() == Call.STATE_RINGING);
+            Call ring = ringingCall();
+            alert(ring != null && ongoingPrimary() == null);
         } catch (Throwable t) {
             Diag.crash(this, "alert", t);
         }
@@ -227,14 +422,17 @@ public class CallService extends InCallService {
 
     private void notice() {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        Call c = current();
+        Call ring = ringingCall();
+        Call c = ring != null ? ring : current();
         if (c == null || c.getState() == Call.STATE_DISCONNECTED) {
             nm.cancel(NOTE);
             return;
         }
         boolean ringing = c.getState() == Call.STATE_RINGING;
-        String[] hit = Data.lookup(this, number(c));
-        String who = hit != null ? hit[1] : (number(c).length() > 0 ? number(c) : "Unknown");
+        String who = displayName(this, c);
+        String subtitle = ringing ? "Incoming call"
+                : isConference(c) ? "Conference call"
+                : c.getState() == Call.STATE_HOLDING ? "On hold" : "Ongoing call";
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, CallActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT | 0x04000000);
@@ -252,7 +450,7 @@ public class CallService extends InCallService {
             Notification.Builder.class.getMethod("setChannelId", String.class).invoke(b, id);
             b.setSmallIcon(android.R.drawable.sym_action_call)
                     .setContentTitle(who)
-                    .setContentText(ringing ? "Incoming call" : "Ongoing call")
+                    .setContentText(subtitle)
                     .setOngoing(true)
                     .setCategory(Notification.CATEGORY_CALL)
                     .setContentIntent(open);

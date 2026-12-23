@@ -1,0 +1,38 @@
+name: Build Signed Release APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare signing keystore
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.jks
+            echo "KEYPASS=${{ secrets.KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v -keystore release.jks -storetype PKCS12 \
+              -keyalg RSA -keysize 2048 -validity 10000 -alias xcluice \
+              -storepass xcluice123 -keypass xcluice123 \
+              -dname "CN=Xcluice,O=Xcluice,C=IN" >/dev/null 2>&1
+            echo "KEYPASS=xcluice123" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Release APK (fast direct SDK)
+        env:
+          KEYSTORE: ${{ github.workspace }}/release.jks
+        run: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: XcluicePhone-1.9-release
+          path: build/XcluicePhone-1.9-release.apk
