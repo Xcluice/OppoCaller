@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -31,8 +34,22 @@ jobs:
           chmod +x build.sh
           ./build.sh
 
-      - name: Upload Release APK
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: XcluicePhone-1.9-release
           path: build/XcluicePhone-1.9-release.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.9"
+          APK="build/XcluicePhone-1.9-release.apk"
+          NOTES=$'### What\x27s New in v1.9\n- **Frosted 3x2 Call Screen**: Translucent circular Audio, Video, Mute, More/Merge, red End, and Keypad controls\n- **Video Calling**: ViLTE video upgrade/pause/resume, full-screen remote view, local camera PiP (tap to flip), and incoming video request banner\n- **Tap + Swipe to Answer / Reject**: Tap either Decline/Answer circle or swipe inward/sideways with spring-back haptics, plus Quick Reply and Video Answer pills\n- **Full Conference Call Support**: Call Waiting card (Decline, Hold & Answer, End & Answer), secondary call Swap & Merge bar, and Conference Manager sheet (Split, Remove, Add participant)'
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --title "Xcluice Phone $TAG" --notes "$NOTES" --latest
+          else
+            gh release create "$TAG" "$APK" --title "Xcluice Phone $TAG" --notes "$NOTES" --latest
+          fi
