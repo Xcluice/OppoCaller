@@ -20,10 +20,6 @@ jobs:
             echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.jks
             echo "KEYPASS=${{ secrets.KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
           else
-            keytool -genkeypair -v -keystore release.jks -storetype PKCS12 \
-              -keyalg RSA -keysize 2048 -validity 10000 -alias xcluice \
-              -storepass xcluice123 -keypass xcluice123 \
-              -dname "CN=Xcluice,O=Xcluice,C=IN" >/dev/null 2>&1
             echo "KEYPASS=xcluice123" >> "$GITHUB_ENV"
           fi
 
