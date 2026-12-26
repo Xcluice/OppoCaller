@@ -7,12 +7,12 @@ import android.telecom.Call;
 
 public class ActionReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
-        Call c = CallService.current();
-        if (c == null) return;
-        if (c.getState() == Call.STATE_RINGING) {
-            c.reject(false, null);
-        } else {
-            c.disconnect();
+        if ("decline".equals(intent.getAction())) {
+            Call ringing = CallService.ringingCall();
+            if (ringing != null) ringing.reject(false, null);
+        } else if ("hangup".equals(intent.getAction())) {
+            Call c = CallService.ongoingPrimary();
+            if (c != null) c.disconnect();
         }
     }
 }

@@ -7,7 +7,6 @@ import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.animation.LinearInterpolator;
 import android.view.animation.OvershootInterpolator;
 
 /** Answer or decline button: tap it, or swipe it up. */
@@ -16,7 +15,6 @@ final class SwipeKnob extends View {
     private final Drawable icon;
     private final String label;
     private final int color;
-    private final ValueAnimator loop = ValueAnimator.ofFloat(0f, 1f);
     private final float slop;
     private float downY, lift;
     private boolean dragging, fired;
@@ -37,12 +35,6 @@ final class SwipeKnob extends View {
                 action.run();
             }
         });
-        loop.setDuration(1500);
-        loop.setRepeatCount(ValueAnimator.INFINITE);
-        loop.setInterpolator(new LinearInterpolator());
-        loop.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-            public void onAnimationUpdate(ValueAnimator a) { invalidate(); }
-        });
     }
 
     /** Call only when a different call starts ringing, never on a timer. */
@@ -52,9 +44,6 @@ final class SwipeKnob extends View {
         lift = 0;
         invalidate();
     }
-
-    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); loop.start(); }
-    @Override protected void onDetachedFromWindow() { loop.cancel(); super.onDetachedFromWindow(); }
 
     private float radius() { return Ui.dp(getContext(), 38); }
     private float restY() { return getHeight() - radius() - Ui.dp(getContext(), 34); }
@@ -102,7 +91,7 @@ final class SwipeKnob extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        float t = (Float) loop.getAnimatedValue();
+        float t = (android.os.SystemClock.uptimeMillis() % 1500) / 1500f;
         float x = getWidth() / 2f, r = radius(), rest = restY(), y = rest - lift;
         float d = getResources().getDisplayMetrics().density;
 
@@ -139,5 +128,6 @@ final class SwipeKnob extends View {
         p.setTextSize(14 * d);
         p.setTypeface(Ui.medium());
         c.drawText(label, x, rest + r + 26 * d, p);
+        postInvalidateOnAnimation(); // keeps moving only while it is actually drawn
     }
 }

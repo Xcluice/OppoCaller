@@ -80,7 +80,11 @@ public class CallActivity extends Activity {
     private TextView replyBtn, videoAnswerBtn;
 
     private PowerManager.WakeLock proximity;
-    private AlertDialog accounts;
+    private AlertDialog accounts, picker, replies;
+    private Call accountChosen;
+    private Runnable afterCamera;
+    private boolean started;
+    private Runnable stopTone;
     private Dialog moreSheet, confSheet;
     private String shownKey;
     private int paintKey = -1;
@@ -143,6 +147,8 @@ public class CallActivity extends Activity {
         unbindVideo();
         if (moreSheet != null && moreSheet.isShowing()) moreSheet.dismiss();
         if (confSheet != null && confSheet.isShowing()) confSheet.dismiss();
+        dismissDialogs();
+        handler.removeCallbacksAndMessages(null);
         Diag.log(this, "call screen closed");
         super.onDestroy();
     }
@@ -154,11 +160,14 @@ public class CallActivity extends Activity {
 
     private void answerIfAsked(Intent i) {
         Call c = CallService.ringingCall();
-        if (i != null && "answer".equals(i.getAction()) && c != null && c.getState() == Call.STATE_RINGING) c.answer(0);
+        if (i == null || !"answer".equals(i.getAction())) return;
+        i.setAction(null); // a recreated screen must not answer a later call
+        if (c != null && c.getState() == Call.STATE_RINGING) c.answer(0);
     }
 
     @Override protected void onStart() {
         super.onStart();
+        started = true;
         CallService.listener = new Runnable() {
             public void run() {
                 handler.post(new Runnable() {
@@ -176,19 +185,37 @@ public class CallActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        started = false;
         handler.removeCallbacks(tick);
         CallService.listener = null;
+        if (pulse != null) pulse.cancel();
         near(false);
         super.onStop();
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
-        if (code == REQ_CAMERA && Data.can(this, Manifest.permission.CAMERA)) {
-            toggleVideo();
-        }
+        if (code != REQ_CAMERA) return;
+        Runnable then = afterCamera;
+        afterCamera = null;
+        if (then != null && Data.can(this, Manifest.permission.CAMERA)) then.run();
     }
 
     private int dp(float v) { return Ui.dp(this, v); }
+
+    private void withCamera(Runnable then) {
+        if (Data.can(this, Manifest.permission.CAMERA)) {
+            then.run();
+            return;
+        }
+        afterCamera = then;
+        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+    }
+
+    private void dismissDialogs() {
+        if (accounts != null && accounts.isShowing()) accounts.dismiss();
+        if (picker != null && picker.isShowing()) picker.dismiss();
+        if (replies != null && replies.isShowing()) replies.dismiss();
+    }
 
     private void near(boolean on) {
         if (on && !proximity.isHeld()) proximity.acquire(3600000L);
@@ -239,8 +266,8 @@ public class CallActivity extends Activity {
             public void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) {
                 localSurface = new Surface(st);
                 if (boundVideoCall != null) {
-                    boundVideoCall.setPreviewSurface(localSurface);
                     applyCamera();
+                    boundVideoCall.setPreviewSurface(localSurface);
                 }
             }
             public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) {}
@@ -460,13 +487,12 @@ public class CallActivity extends Activity {
         TextView yes = pillAction("Accept", Ui.GREEN, Ui.WHITE, new View.OnClickListener() {
             public void onClick(View v) {
                 videoReqCard.setVisibility(View.GONE);
-                if (!Data.can(CallActivity.this, Manifest.permission.CAMERA)) {
-                    requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
-                    return;
-                }
-                if (boundVideoCall != null) {
-                    boundVideoCall.sendSessionModifyResponse(new VideoProfile(pendingVideoUpgrade != 0 ? pendingVideoUpgrade : VideoProfile.STATE_BIDIRECTIONAL));
-                }
+                withCamera(new Runnable() {
+                    public void run() {
+                        if (boundVideoCall != null) boundVideoCall.sendSessionModifyResponse(new VideoProfile(
+                                pendingVideoUpgrade != 0 ? pendingVideoUpgrade : VideoProfile.STATE_BIDIRECTIONAL));
+                    }
+                });
             }
         });
         videoReqCard.addView(no);
@@ -516,10 +542,18 @@ public class CallActivity extends Activity {
                         if (c == null) return;
                         Prefs.buzz(CallActivity.this, 16);
                         digits.append(String.valueOf(ch));
+                        if (stopTone != null) {
+                            handler.removeCallbacks(stopTone);
+                            stopTone.run();
+                        }
                         c.playDtmfTone(ch);
-                        handler.postDelayed(new Runnable() {
-                            public void run() { c.stopDtmfTone(); }
-                        }, 150);
+                        stopTone = new Runnable() {
+                            public void run() {
+                                c.stopDtmfTone();
+                                stopTone = null;
+                            }
+                        };
+                        handler.postDelayed(stopTone, 150);
                     }
                 });
                 line.addView(cell, new LinearLayout.LayoutParams(0, dp(52), 1));
@@ -646,8 +680,12 @@ public class CallActivity extends Activity {
         videoAnswerBtn.setVisibility(View.GONE);
         Ui.press(videoAnswerBtn, new View.OnClickListener() {
             public void onClick(View v) {
-                Call c = CallService.ringingCall();
-                if (c != null) c.answer(VideoProfile.STATE_BIDIRECTIONAL);
+                withCamera(new Runnable() {
+                    public void run() {
+                        Call c = CallService.ringingCall();
+                        if (c != null) c.answer(VideoProfile.STATE_BIDIRECTIONAL);
+                    }
+                });
             }
         });
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-2, -2);
@@ -701,24 +739,26 @@ public class CallActivity extends Activity {
         if (hasWired) { names.add("Wired headset"); routes.add(CallAudioState.ROUTE_WIRED_HEADSET); }
         else { names.add("Phone earpiece"); routes.add(CallAudioState.ROUTE_EARPIECE); }
         names.add("Speaker"); routes.add(CallAudioState.ROUTE_SPEAKER);
-        AlertDialog d = new AlertDialog.Builder(this)
+        picker = dialog()
                 .setTitle("Audio output")
                 .setItems(names.toArray(new String[0]), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface dialog, int which) {
                         if (CallService.instance != null) CallService.instance.setAudioRoute(routes.get(which));
                     }
                 }).show();
-        Ui.m3(d);
+        Ui.m3Dark(picker);
     }
 
     private void toggleVideo() {
         Call c = CallService.ongoingPrimary();
         if (c == null) return;
-        Prefs.buzz(this, 18);
         if (!Data.can(this, Manifest.permission.CAMERA)) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+            withCamera(new Runnable() {
+                public void run() { toggleVideo(); }
+            });
             return;
         }
+        Prefs.buzz(this, 18);
         InCallService.VideoCall vc = c.getVideoCall();
         if (vc == null) {
             Toast.makeText(this, "Video call isn't supported on this call", Toast.LENGTH_SHORT).show();
@@ -726,7 +766,8 @@ public class CallActivity extends Activity {
         }
         if (CallService.isVideoCall(c)) {
             videoPaused = !videoPaused;
-            vc.sendSessionModifyRequest(new VideoProfile(videoPaused ? VideoProfile.STATE_PAUSED : VideoProfile.STATE_BIDIRECTIONAL));
+            vc.sendSessionModifyRequest(new VideoProfile(videoPaused ? VideoProfile.STATE_RX_ENABLED : VideoProfile.STATE_BIDIRECTIONAL));
+            if (videoPaused) vc.setCamera(null); else applyCamera();
             update();
         } else if (CallService.canUpgradeVideo(c)) {
             vc.sendSessionModifyRequest(new VideoProfile(VideoProfile.STATE_BIDIRECTIONAL));
@@ -737,6 +778,7 @@ public class CallActivity extends Activity {
     }
 
     private void flipCamera() {
+        if (videoPaused) return;
         frontCamera = !frontCamera;
         Prefs.buzz(this, 18);
         applyCamera();
@@ -763,12 +805,15 @@ public class CallActivity extends Activity {
         if (vc == boundVideoCall) return;
         unbindVideo();
         boundVideoCall = vc;
+        videoPaused = false;
+        pendingVideoUpgrade = 0;
+        videoReqCard.setVisibility(View.GONE);
         if (boundVideoCall != null) {
             boundVideoCall.registerCallback(videoCallback);
             if (remoteSurface != null) boundVideoCall.setDisplaySurface(remoteSurface);
             if (localSurface != null) {
-                boundVideoCall.setPreviewSurface(localSurface);
                 applyCamera();
+                boundVideoCall.setPreviewSurface(localSurface);
             }
         }
     }
@@ -969,7 +1014,7 @@ public class CallActivity extends Activity {
                     row.addView(split, slp);
                 }
 
-                if (CallService.canDisconnectChild(child) || true) {
+                {
                     ImageView drop = new ImageView(this);
                     drop.setScaleType(ImageView.ScaleType.CENTER);
                     drop.setImageDrawable(new Ui.Icon(this, "end", Ui.WHITE, 20));
@@ -1047,7 +1092,7 @@ public class CallActivity extends Activity {
         if (c == null) {
             near(false);
             unbindVideo();
-            if (accounts != null) accounts.dismiss();
+            dismissDialogs();
             if (moreSheet != null && moreSheet.isShowing()) moreSheet.dismiss();
             if (confSheet != null && confSheet.isShowing()) confSheet.dismiss();
             finishAndRemoveTask();
@@ -1059,10 +1104,11 @@ public class CallActivity extends Activity {
         boolean isVid = CallService.isVideoCall(c);
         remoteVideo.setVisibility(isVid ? View.VISIBLE : View.GONE);
         videoScrim.setVisibility(isVid ? View.VISIBLE : View.GONE);
+        if (!isVid) videoPaused = false;
         localVideo.setVisibility(isVid && !videoPaused ? View.VISIBLE : View.GONE);
 
         backdrop.video(isVid ? remoteVideo : null);
-        boolean compact = isVid || keys.getVisibility() == View.VISIBLE;
+        boolean compact = isVid || keys.getVisibility() == View.VISIBLE || (ongoing != null && ringCall != null);
         face.setVisibility(compact ? View.GONE : View.VISIBLE);
         // In video, the name sits top-left, clear of your own camera preview.
         int side = isVid ? Gravity.LEFT : Gravity.CENTER;
@@ -1085,7 +1131,7 @@ public class CallActivity extends Activity {
         boolean isConf = CallService.isConference(c);
         String num = CallService.number(c);
         int partCount = CallService.participants(c).size();
-        String key = (isConf ? "CONF:" + partCount : num);
+        String key = isConf ? "CONF:" + partCount : System.identityHashCode(c) + ":" + num;
         if (!key.equals(shownKey)) {
             shownKey = key;
             if (isConf) {
@@ -1094,7 +1140,7 @@ public class CallActivity extends Activity {
                 confAvatarIcon.setVisibility(View.VISIBLE);
                 showPhoto(null);
             } else {
-                String[] hit = Data.lookup(this, num);
+                String[] hit = CallService.contact(this, num);
                 String who = CallService.displayName(this, c);
                 name.setText(who);
                 confAvatarIcon.setVisibility(View.GONE);
@@ -1145,10 +1191,13 @@ public class CallActivity extends Activity {
         incomingDeck.setVisibility(ringingStandalone ? View.VISIBLE : View.GONE);
         controlDeck.setVisibility(ringingStandalone ? View.GONE : View.VISIBLE);
         if (ringingStandalone) {
+            if (keys.getVisibility() == View.VISIBLE) paintCircle(keypadBtn, "dialpad", false);
             keys.setVisibility(View.GONE);
             replyBtn.setVisibility(num.length() > 0 ? View.VISIBLE : View.GONE);
             videoAnswerBtn.setVisibility(isVid ? View.VISIBLE : View.GONE);
         }
+        if (ringCall == null && replies != null && replies.isShowing()) replies.dismiss();
+        if (state != SELECT_ACCOUNT && accounts != null && accounts.isShowing()) accounts.dismiss();
         Call nowRinging = ringingStandalone ? c : null;
         if (nowRinging != deckCall) {
             deckCall = nowRinging;
@@ -1158,7 +1207,7 @@ public class CallActivity extends Activity {
 
         // Pulse ring while ringing or dialing
         boolean animate = ringingStandalone || state == Call.STATE_DIALING || state == Call.STATE_CONNECTING;
-        if (animate && !pulse.isStarted()) pulse.start();
+        if (animate && started && !pulse.isStarted()) pulse.start();
         else if (!animate) {
             pulse.cancel();
             ring.setAlpha(0f);
@@ -1194,24 +1243,29 @@ public class CallActivity extends Activity {
         }
 
         boolean earpiece = route == CallAudioState.ROUTE_EARPIECE;
-        near(earpiece && !isVid && (state == Call.STATE_ACTIVE || state == Call.STATE_DIALING));
+        near(started && earpiece && !isVid && (state == Call.STATE_ACTIVE || state == Call.STATE_DIALING
+                || state == Call.STATE_CONNECTING));
     }
 
     private void quickReply() {
         final Call c = CallService.ringingCall();
         if (c == null) return;
         final String[] all = Prefs.replies(this);
-        AlertDialog d = new AlertDialog.Builder(this).setTitle("Decline and send")
+        replies = dialog().setTitle("Decline and send")
                 .setItems(all, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface dialog, int which) {
                         if (c.getState() == Call.STATE_RINGING) c.reject(true, all[which]);
                     }
                 }).show();
-        Ui.m3(d);
+        Ui.m3Dark(replies);
+    }
+
+    private AlertDialog.Builder dialog() {
+        return new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert);
     }
 
     private void chooseAccount(final Call c) {
-        if (accounts != null && accounts.isShowing()) return;
+        if (c == accountChosen || (accounts != null && accounts.isShowing())) return;
         TelecomManager t = (TelecomManager) getSystemService(Context.TELECOM_SERVICE);
         try {
             final List<PhoneAccountHandle> handles = t.getCallCapablePhoneAccounts();
@@ -1220,14 +1274,17 @@ public class CallActivity extends Activity {
                 PhoneAccount a = t.getPhoneAccount(handles.get(i));
                 labels[i] = a != null ? a.getLabel() : "SIM " + (i + 1);
             }
-            accounts = new AlertDialog.Builder(this).setTitle("Call with")
+            accounts = dialog().setTitle("Call with")
                     .setItems(labels, new DialogInterface.OnClickListener() {
-                        public void onClick(DialogInterface d, int which) { c.phoneAccountSelected(handles.get(which), false); }
+                        public void onClick(DialogInterface d, int which) {
+                            accountChosen = c;
+                            c.phoneAccountSelected(handles.get(which), false);
+                        }
                     })
                     .setOnCancelListener(new DialogInterface.OnCancelListener() {
                         public void onCancel(DialogInterface d) { c.disconnect(); }
                     }).show();
-            Ui.m3(accounts);
+            Ui.m3Dark(accounts);
         } catch (SecurityException e) {
             c.disconnect();
             Toast.makeText(this, "Allow the Phone permission to choose a SIM", Toast.LENGTH_LONG).show();

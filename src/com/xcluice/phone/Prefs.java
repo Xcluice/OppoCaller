@@ -4,6 +4,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Vibrator;
 import java.util.ArrayList;
@@ -36,6 +37,14 @@ final class Prefs {
     static void buzz(Context c, int ms) {
         Vibrator v = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
         if (v != null) v.vibrate(ms);
+    }
+
+    /** Vibration from the call service; without a call usage Android may drop it in the background. */
+    @SuppressWarnings("deprecation")
+    static void buzzCall(Context c, int ms) {
+        Vibrator v = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
+        if (v != null) v.vibrate(ms, new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING).build());
     }
 
     /** Blocked numbers, or null when this app is not allowed to read them. */

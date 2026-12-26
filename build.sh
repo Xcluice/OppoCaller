@@ -21,6 +21,9 @@ else
   APKSIGNER=apksigner
 fi
 
+VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
+OUT="build/XcluicePhone-$VERSION-release.apk"
+
 rm -rf build && mkdir -p build/classes build/gen
 "$AAPT" package -f -M AndroidManifest.xml -S res -I "$JAR" -J build/gen -F build/unsigned.apk
 javac -encoding UTF-8 -nowarn -Xlint:-options -source 1.8 -target 1.8 -bootclasspath "$JAR" -d build/classes $(find src build/gen -name '*.java')
@@ -33,5 +36,5 @@ fi
 
 (cd build && "$AAPT" add unsigned.apk classes.dex >/dev/null)
 "$ZIPALIGN" -f 4 build/unsigned.apk build/aligned.apk
-"$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass env:KEYPASS --out build/XcluicePhone-2.0-release.apk build/aligned.apk
-echo "Built: build/XcluicePhone-2.0-release.apk"
+"$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass env:KEYPASS --out "$OUT" build/aligned.apk
+echo "Built: $OUT"

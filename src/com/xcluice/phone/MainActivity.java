@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
     private View bar;
     private ImageView lookButton, clearButton, backIcon;
     private View[] headViews;
-    private boolean searchOpen, searchBusy, dialing;
+    private boolean searchOpen, searchBusy, dialing, padOpen;
     private String[] hl = new String[0];
     private final HashMap<Data.Contact, String> picked = new HashMap<Data.Contact, String>();
     private final HashMap<String, Integer> callCount = new HashMap<String, Integer>();
@@ -94,6 +94,11 @@ public class MainActivity extends Activity {
             return;
         }
         watch();
+        try {
+            ((TelecomManager) getSystemService(Context.TELECOM_SERVICE)).cancelMissedCallsNotification();
+        } catch (SecurityException ignored) {
+            // only the default phone app may clear it
+        }
         if (Data.people != null) show();
         reload();
         banner.setVisibility(isDefault() ? View.GONE : View.VISIBLE);
@@ -106,6 +111,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (code == Data.ASK_CALL) Data.callAfterGrant(this);
         watch();
         reload();
     }
@@ -269,7 +275,7 @@ public class MainActivity extends Activity {
             public void onScrollStateChanged(AbsListView v, int s) {
                 if (s == SCROLL_STATE_TOUCH_SCROLL) {
                     animateUntil = 0;
-                    if (pad.getVisibility() == View.VISIBLE) showPad(false);
+                    if (padOpen) showPad(false);
                 }
             }
             public void onScroll(AbsListView v, int a, int b, int c) {}
@@ -338,7 +344,11 @@ public class MainActivity extends Activity {
         fab.animate().scaleX(showFab ? 1 : 0).scaleY(showFab ? 1 : 0).setDuration(220).start();
         fab.setClickable(showFab);
         if (searchOpen) search.setHint(n == 0 ? "Search calls, names, numbers" : "Search contacts");
-        if (n == 1 && pad != null) showPad(false);
+        if (n == 1 && pad != null) {
+            showPad(false);
+            typed.setLength(0);
+            number.setText("");
+        }
         for (int i = 0; i < 2; i++) {
             boolean on = i == n;
             icons[i].setImageDrawable(Ui.material(this, i == 0 ? R.drawable.mi_schedule : R.drawable.mi_person, Ui.INK));
@@ -432,7 +442,7 @@ public class MainActivity extends Activity {
         if (searchOpen || searchBusy) return;
         searchOpen = true;
         searchBusy = true;
-        if (pad.getVisibility() == View.VISIBLE) {
+        if (padOpen || typed.length() > 0) {
             typed.setLength(0);
             typedChanged();
             showPad(false);
@@ -721,11 +731,11 @@ public class MainActivity extends Activity {
         h.name.setTextColor(e != null && e.type == 3 ? Ui.RED : Ui.INK);
         String sub = num;
         if (e != null) {
-            String kind = e.type == 1 ? "\u2199 Incoming" : e.type == 2 ? "\u2197 Outgoing" : e.type == 3 ? "\u2199 Missed" : "\u00D7 Rejected";
+            String kind = (e.type == 2 ? "\u2197 " : e.type == 5 || e.type == 6 ? "\u00D7 " : "\u2199 ") + Data.kind(e.type);
             sub = kind + "  \u00B7  " + DateUtils.getRelativeTimeSpanString(e.date, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS);
         }
         h.sub.setText(sub);
-        h.info.setVisibility(e != null ? View.VISIBLE : View.GONE);
+        h.info.setVisibility(e != null && num.length() > 0 ? View.VISIBLE : View.GONE);
         Ui.press(h.info, new View.OnClickListener() {
             public void onClick(View v) { open(null, num); }
         });
@@ -881,14 +891,15 @@ public class MainActivity extends Activity {
     }
 
     private void showPad(boolean show) {
-        if (show == (pad.getVisibility() == View.VISIBLE)) return;
+        if (show == padOpen) return;
+        padOpen = show;
         if (show) {
             pad.setVisibility(View.VISIBLE);
             pad.setTranslationY(dp(480));
             pad.animate().translationY(0).setDuration(340).setInterpolator(new DecelerateInterpolator(2.2f)).withEndAction(null).start();
         } else {
             pad.animate().translationY(dp(480)).setDuration(240).withEndAction(new Runnable() {
-                public void run() { pad.setVisibility(View.GONE); }
+                public void run() { if (!padOpen) pad.setVisibility(View.GONE); }
             }).start();
         }
     }
@@ -896,7 +907,7 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (searchOpen) {
             closeSearch();
-        } else if (pad.getVisibility() == View.VISIBLE) {
+        } else if (padOpen) {
             typed.setLength(0);
             typedChanged();
             showPad(false);

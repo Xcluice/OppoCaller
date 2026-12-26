@@ -182,10 +182,33 @@ final class Data {
         return out;
     }
 
+    static final int ASK_CALL = 7;
+    private static String waiting;
+
+    /** Places the call that was held back while the permission was being asked for. */
+    static void callAfterGrant(Activity a) {
+        String number = waiting;
+        waiting = null;
+        if (can(a, Manifest.permission.CALL_PHONE)) call(a, number);
+    }
+
+    static String kind(int type) {
+        switch (type) {
+            case 1: return "Incoming";
+            case 2: return "Outgoing";
+            case 3: return "Missed";
+            case 4: return "Voicemail";
+            case 6: return "Blocked";
+            case 7: return "Answered elsewhere";
+            default: return "Rejected";
+        }
+    }
+
     static void call(final Activity a, String number) {
         if (number == null || number.length() == 0) return;
         if (!can(a, Manifest.permission.CALL_PHONE)) {
-            a.requestPermissions(new String[]{Manifest.permission.CALL_PHONE}, 7);
+            waiting = number;
+            a.requestPermissions(new String[]{Manifest.permission.CALL_PHONE}, ASK_CALL);
             return;
         }
         try {

@@ -23,8 +23,14 @@ final class CallSheet {
     }
 
     /** With a source view (the tapped row's photo), that photo travels up into the sheet. */
+    private static Dialog open;
+
     static void show(final Activity a, final String name, final String number, final String photo, final View source) {
+        // Two quick taps must not stack two sheets.
+        if (open != null && open.isShowing() && open.getOwnerActivity() == a) return;
         final Dialog d = new Dialog(a);
+        d.setOwnerActivity(a);
+        open = d;
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         final int dp = Ui.dp(a, 1);
         boolean night = Ui.dark(a);

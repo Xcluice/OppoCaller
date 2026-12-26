@@ -3,6 +3,7 @@ package com.xcluice.phone;
 import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
+import android.os.PowerManager;
 import android.view.TextureView;
 import android.view.View;
 import java.util.HashSet;
@@ -27,14 +28,22 @@ final class Glass {
 
         private final Runnable frame = new Runnable() {
             public void run() {
-                compose();
-                invalidate();
-                for (View v : panes) if (v.isShown()) v.invalidate();
-                postDelayed(this, video != null ? 120 : 50);
+                // Nothing to draw while another app is in front or the screen is off.
+                boolean seen = getWindowVisibility() == VISIBLE && power.isInteractive();
+                if (seen) {
+                    compose();
+                    invalidate();
+                    for (View v : panes) if (v.isShown()) v.invalidate();
+                }
+                postDelayed(this, !seen ? 500 : video != null ? 120 : 50);
             }
         };
+        private final PowerManager power;
 
-        Backdrop(Context c) { super(c); }
+        Backdrop(Context c) {
+            super(c);
+            power = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        }
 
         void photo(Bitmap b) { photo = b; }
 

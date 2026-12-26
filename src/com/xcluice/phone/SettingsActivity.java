@@ -305,6 +305,10 @@ public class SettingsActivity extends Activity {
         });
     }
 
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (code == 3 && Data.can(this, Manifest.permission.WRITE_CALL_LOG)) clearHistory();
+    }
+
     private void clearHistory() {
         if (!Data.can(this, Manifest.permission.WRITE_CALL_LOG)) {
             requestPermissions(new String[]{Manifest.permission.WRITE_CALL_LOG}, 3);

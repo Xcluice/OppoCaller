@@ -62,9 +62,11 @@ public class ContactActivity extends Activity {
         contact = null;
         if (Data.people == null) return;
         for (Data.Contact k : Data.people) {
-            if (id != null) {
-                if (String.valueOf(k.id).equals(id)) contact = k;
-            } else if (number.length() > 0) {
+            if (id != null && String.valueOf(k.id).equals(id)) contact = k;
+        }
+        // An edit can give the contact a new id, so fall back to the number.
+        if (contact == null && Data.digits(number).length() > 0) {
+            for (Data.Contact k : Data.people) {
                 for (String n : k.numbers) if (Data.digits(n).equals(Data.digits(number))) contact = k;
             }
         }
@@ -174,7 +176,7 @@ public class ContactActivity extends Activity {
             if (!calls.isEmpty()) label(page, "Call history", index++);
             for (int i = 0; i < Math.min(calls.size(), 40); i++) {
                 Data.Entry e = calls.get(i);
-                String kind = e.type == 1 ? "Incoming" : e.type == 2 ? "Outgoing" : e.type == 3 ? "Missed" : "Rejected";
+                String kind = Data.kind(e.type);
                 LinearLayout r = Ui.column(this);
                 r.setPadding(dp(24), dp(10), dp(24), dp(10));
                 r.addView(Ui.text(this, DateUtils.formatDateTime(this, e.date,
@@ -267,7 +269,11 @@ public class ContactActivity extends Activity {
         if (!mayWrite()) return;
         ContentValues v = new ContentValues();
         v.put("starred", contact.starred ? 0 : 1);
-        getContentResolver().update(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.id), v, null, null);
+        try {
+            getContentResolver().update(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.id), v, null, null);
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not change the favourite", Toast.LENGTH_SHORT).show();
+        }
         refresh();
     }
 
@@ -279,6 +285,10 @@ public class ContactActivity extends Activity {
         } catch (Exception e) {
             Toast.makeText(this, "No gallery found", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
+        if (code == Data.ASK_CALL) Data.callAfterGrant(this);
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {

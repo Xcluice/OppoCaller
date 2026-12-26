@@ -99,6 +99,13 @@ final class Ui {
         }
     }
 
+    /** The same, for the call screen, which is dark whatever the theme setting. */
+    static void m3Dark(android.app.AlertDialog d) {
+        Context c = d.getContext();
+        d.getWindow().setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(
+                round(0xFF222222, dp(c, 28)), dp(c, 24)));
+    }
+
     static int dp(Context c, float v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
 
     static TextView text(Context c, String s, float sp, int color) {

@@ -29,23 +29,26 @@ jobs:
         run: |
           chmod +x build.sh
           ./build.sh
+          echo "VERSION=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)" >> "$GITHUB_ENV"
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: XcluicePhone-2.0-release
-          path: build/XcluicePhone-2.0-release.apk
+          name: XcluicePhone-${{ env.VERSION }}-release
+          path: build/XcluicePhone-${{ env.VERSION }}-release.apk
 
       - name: Smart Update delta patch for Xcluice Play
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PREV_TAG=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
-          if [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "v2.0" ]; then
+          TAG="v$VERSION"
+          # The newest release other than this one, so a rebuild still gets a matching patch.
+          PREV_TAG=$(gh release list --limit 20 --json tagName -q ".[] | select(.tagName != \"$TAG\") | .tagName" | head -n 1)
+          if [ -n "$PREV_TAG" ]; then
             gh release download "$PREV_TAG" -p '*-release.apk' -O build/previous.apk
             python3 scripts/generate_delta_patch.py \
               --old build/previous.apk --old-tag "$PREV_TAG" \
-              --new build/XcluicePhone-2.0-release.apk --new-tag v2.0 \
+              --new "build/XcluicePhone-$VERSION-release.apk" --new-tag "$TAG" \
               --patch-out build/XcluicePhone-delta.xpatch \
               --manifest-out build/delta-manifest.json
           fi
@@ -54,10 +57,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v2.0"
-          FILES=(build/XcluicePhone-2.0-release.apk)
+          TAG="v$VERSION"
+          FILES=("build/XcluicePhone-$VERSION-release.apk")
           [ -f build/delta-manifest.json ] && FILES+=(build/XcluicePhone-delta.xpatch build/delta-manifest.json)
-          NOTES=$'### What\x27s new in v2.0\n- Liquid glass call screen in black and white\n- Answer or decline with a tap or a swipe up\n- Fixed swipes being lost while the phone rings\n- Cleaner video call layout'
+          NOTES=$'### What\x27s new\n- Declining a waiting call from the notification no longer hangs up your current call\n- Video calls: turning your camera off keeps their video, and permission prompts finish what you asked\n- Readable pop-ups on the call screen in dark mode\n- Keypad, contacts, recents and missed call fixes\n- Liquid glass call screen with tap or swipe up to answer'
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${FILES[@]}" --clobber
             gh release edit "$TAG" --title "Xcluice Phone $TAG" --notes "$NOTES" --latest

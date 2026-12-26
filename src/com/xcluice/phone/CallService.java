@@ -19,6 +19,8 @@ import android.hardware.camera2.CameraManager;
 import android.os.Handler;
 import android.telecom.TelecomManager;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
@@ -37,8 +39,8 @@ public class CallService extends InCallService {
             try {
                 Diag.log(CallService.this, "call state " + state);
                 if (state == Call.STATE_ACTIVE && outgoing.remove(call) && Prefs.on(CallService.this, "vibeConnect"))
-                    Prefs.buzz(CallService.this, 80);
-                if (state == Call.STATE_DISCONNECTED && Prefs.on(CallService.this, "vibeEnd")) Prefs.buzz(CallService.this, 120);
+                    Prefs.buzzCall(CallService.this, 80);
+                if (state == Call.STATE_DISCONNECTED && Prefs.on(CallService.this, "vibeEnd")) Prefs.buzzCall(CallService.this, 120);
             } catch (Throwable t) {
                 Diag.crash(CallService.this, "onStateChanged", t);
             }
@@ -235,6 +237,15 @@ public class CallService extends InCallService {
         return c.getDetails().getHandle().getSchemeSpecificPart();
     }
 
+    private static final Map<String, String[]> NAMES = new HashMap<String, String[]>();
+
+    static String[] contact(Context ctx, String number) {
+        if (NAMES.containsKey(number)) return NAMES.get(number);
+        String[] hit = Data.lookup(ctx, number);
+        NAMES.put(number, hit);
+        return hit;
+    }
+
     static String displayName(Context ctx, Call c) {
         if (c == null) return "";
         if (isConference(c)) {
@@ -242,7 +253,7 @@ public class CallService extends InCallService {
             return count > 0 ? "Conference (" + count + ")" : "Conference call";
         }
         String n = number(c);
-        String[] hit = Data.lookup(ctx, n);
+        String[] hit = contact(ctx, n);
         if (hit != null && hit[1] != null && hit[1].length() > 0) return hit[1];
         if (c.getDetails() != null && c.getDetails().getCallerDisplayName() != null
                 && c.getDetails().getCallerDisplayName().length() > 0) {
@@ -264,6 +275,7 @@ public class CallService extends InCallService {
 
     @Override public void onCallAdded(Call call) {
         instance = this;
+        NAMES.clear(); // a contact may have been saved since the last call
         Diag.log(this, "call added, state " + call.getState());
         try {
             if (call.getState() == Call.STATE_RINGING && unwanted(call)) {
@@ -323,9 +335,13 @@ public class CallService extends InCallService {
         Diag.log(this, "service destroyed, default phone app: " + Diag.defaultDialer(this));
         try {
             alert(false);
+            ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NOTE);
         } catch (Throwable t) {
             Diag.crash(this, "onDestroy", t);
         }
+        calls.clear();
+        outgoing.clear();
+        if (instance == this) instance = null;
         super.onDestroy();
     }
 
@@ -432,7 +448,8 @@ public class CallService extends InCallService {
         String who = displayName(this, c);
         String subtitle = ringing ? "Incoming call"
                 : isConference(c) ? "Conference call"
-                : c.getState() == Call.STATE_HOLDING ? "On hold" : "Ongoing call";
+                : c.getState() == Call.STATE_HOLDING ? "On hold"
+                : c.getState() == Call.STATE_DIALING || c.getState() == Call.STATE_CONNECTING ? "Calling…" : "Ongoing call";
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, CallActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT | 0x04000000);
@@ -452,6 +469,7 @@ public class CallService extends InCallService {
                     .setContentTitle(who)
                     .setContentText(subtitle)
                     .setOngoing(true)
+                    .setOnlyAlertOnce(true)
                     .setCategory(Notification.CATEGORY_CALL)
                     .setContentIntent(open);
             if (ringing) {
@@ -460,13 +478,21 @@ public class CallService extends InCallService {
                 b.addAction(new Notification.Action.Builder(0, "Answer", PendingIntent.getActivity(this, 2, new Intent(this, CallActivity.class).setAction("answer")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | 0x04000000)).build());
             } else {
-                b.addAction(new Notification.Action.Builder(0, "Hang up", action("decline", 1)).build());
+                b.addAction(new Notification.Action.Builder(0, "Hang up", action("hangup", 3)).build());
             }
             nm.notify(NOTE, b.build());
         } catch (Exception e) {
             openScreen();
         }
-        // Without notification permission the full-screen intent never fires.
-        if (ringing && Build.VERSION.SDK_INT >= 33 && !Data.can(this, "android.permission.POST_NOTIFICATIONS")) openScreen();
+        // With notifications off the full-screen intent never fires.
+        if (ringing && !notificationsOn(nm)) openScreen();
+    }
+
+    private static boolean notificationsOn(NotificationManager nm) {
+        try {
+            return (Boolean) NotificationManager.class.getMethod("areNotificationsEnabled").invoke(nm);
+        } catch (Exception e) {
+            return true;
+        }
     }
 }
