@@ -33,5 +33,5 @@ fi
 
 (cd build && "$AAPT" add unsigned.apk classes.dex >/dev/null)
 "$ZIPALIGN" -f 4 build/unsigned.apk build/aligned.apk
-"$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass env:KEYPASS --out build/XcluicePhone-1.9-release.apk build/aligned.apk
-echo "Built: build/XcluicePhone-1.9-release.apk"
+"$APKSIGNER" sign --ks "$KEYSTORE" --ks-pass env:KEYPASS --out build/XcluicePhone-2.0-release.apk build/aligned.apk
+echo "Built: build/XcluicePhone-2.0-release.apk"

@@ -2,7 +2,7 @@
 
 A custom Android phone app: it takes over as the default dialer, with its own call screen, recents, contacts and settings.
 
-- **Package:** `com.xcluice.phone` &nbsp;·&nbsp; **Version:** 1.8 &nbsp;·&nbsp; **Android:** 8.0+ (API 26), targets Android 14
+- **Package:** `com.xcluice.phone` &nbsp;·&nbsp; **Version:** 2.0 &nbsp;·&nbsp; **Android:** 8.0+ (API 26), targets Android 14
 - **Language:** plain Java and native Android views, no Gradle, no libraries
 
 ## What it does

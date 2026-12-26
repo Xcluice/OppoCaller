@@ -62,7 +62,10 @@ public class CallActivity extends Activity {
     private TextView waitingTitle, waitingSub;
     private Ui.Avatar avatar;
     private ImageView confAvatarIcon;
-    private View ring;
+    private View ring, face;
+    private Glass.Backdrop backdrop;
+    private String photoKey;
+    private Call deckCall;
     private ObjectAnimator pulse;
 
     // Keypad & 3x2 frosted control deck
@@ -73,7 +76,7 @@ public class CallActivity extends Activity {
 
     // Incoming tap + swipe deck
     private LinearLayout incomingDeck;
-    private AnswerDeck answerDeck;
+    private SwipeKnob declineKnob, answerKnob;
     private TextView replyBtn, videoAnswerBtn;
 
     private PowerManager.WakeLock proximity;
@@ -122,8 +125,8 @@ public class CallActivity extends Activity {
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
                 | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        w.setStatusBarColor(0xFF0A1018);
-        w.setNavigationBarColor(0xFF070B10);
+        w.setStatusBarColor(0xFF0C0C0E);
+        w.setNavigationBarColor(0xFF0C0C0E);
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         proximity = pm.newWakeLock(32 /* PROXIMITY_SCREEN_OFF_WAKE_LOCK */, "phone:proximity");
         Diag.log(this, "call screen opened");
@@ -194,9 +197,9 @@ public class CallActivity extends Activity {
 
     private void build() {
         root = new FrameLayout(this);
-        GradientDrawable backdrop = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xFF0A1018, 0xFF101D2B, 0xFF091119, 0xFF070B10});
-        root.setBackground(backdrop);
+        root.setBackgroundColor(0xFF0C0C0E);
+        backdrop = new Glass.Backdrop(this);
+        root.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
 
         // Remote video full-screen layer (visible only during video calls)
         remoteVideo = new TextureView(this);
@@ -272,6 +275,7 @@ public class CallActivity extends Activity {
         headerBox.setGravity(Gravity.CENTER_HORIZONTAL);
 
         FrameLayout face = new FrameLayout(this);
+        this.face = face;
         ring = new View(this);
         ring.setBackground(Ui.round(0x2EFFFFFF, dp(100)));
         face.addView(ring, new FrameLayout.LayoutParams(dp(116), dp(116), Gravity.CENTER));
@@ -319,7 +323,7 @@ public class CallActivity extends Activity {
         // Conference "Manage participants" pill
         confPill = Ui.row(this);
         confPill.setGravity(Gravity.CENTER);
-        confPill.setBackground(Ui.glass(GLASS_FILL, GLASS_STROKE, dp(1), dp(22)));
+        backdrop.pane(confPill, dp(22), 0x22FFFFFF);
         confPill.setPadding(dp(16), dp(9), dp(16), dp(9));
         ImageView confMini = new ImageView(this);
         confMini.setImageDrawable(new Ui.Icon(this, "people", Ui.WHITE, 16));
@@ -338,7 +342,7 @@ public class CallActivity extends Activity {
 
         // Secondary call bar (when 2 calls exist: shows held call + Swap + Merge)
         secondaryBar = Ui.row(this);
-        secondaryBar.setBackground(Ui.glass(0x22FFFFFF, GLASS_STROKE, dp(1), dp(18)));
+        backdrop.pane(secondaryBar, dp(18), 0x1FFFFFFF);
         secondaryBar.setPadding(dp(14), dp(10), dp(10), dp(10));
         LinearLayout secText = Ui.column(this);
         secondaryName = Ui.text(this, "", 14, Ui.WHITE);
@@ -395,7 +399,7 @@ public class CallActivity extends Activity {
 
     private void buildWaitingCard(LinearLayout page) {
         waitingCard = Ui.column(this);
-        waitingCard.setBackground(Ui.glass(0xDD131E2B, 0x44FFFFFF, dp(1), dp(22)));
+        backdrop.pane(waitingCard, dp(22), 0x66000000);
         waitingCard.setPadding(dp(16), dp(14), dp(16), dp(14));
         waitingCard.setVisibility(View.GONE);
 
@@ -441,7 +445,7 @@ public class CallActivity extends Activity {
 
     private void buildVideoReqCard(LinearLayout page) {
         videoReqCard = Ui.row(this);
-        videoReqCard.setBackground(Ui.glass(0xDD131E2B, 0x44FFFFFF, dp(1), dp(20)));
+        backdrop.pane(videoReqCard, dp(20), 0x66000000);
         videoReqCard.setPadding(dp(14), dp(12), dp(12), dp(12));
         videoReqCard.setVisibility(View.GONE);
         TextView t = Ui.text(this, "Switch to video call?", 14, Ui.WHITE);
@@ -486,7 +490,7 @@ public class CallActivity extends Activity {
 
     private void buildKeypad(LinearLayout page) {
         keys = Ui.column(this);
-        keys.setBackground(Ui.glass(0x22FFFFFF, GLASS_STROKE, dp(1), dp(26)));
+        backdrop.pane(keys, dp(26), 0x26000000);
         keys.setPadding(dp(12), dp(10), dp(12), dp(10));
         String all = "123456789*0#";
         String[] sub = {"", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ", "", "+", ""};
@@ -535,6 +539,8 @@ public class CallActivity extends Activity {
     private void buildControlDeck(LinearLayout page) {
         controlDeck = Ui.column(this);
         controlDeck.setGravity(Gravity.CENTER_HORIZONTAL);
+        controlDeck.setPadding(dp(6), dp(20), dp(6), dp(10));
+        backdrop.pane(controlDeck, dp(40), 0x30000000);
 
         LinearLayout topRow = Ui.row(this);
         topRow.setGravity(Gravity.CENTER);
@@ -562,7 +568,7 @@ public class CallActivity extends Activity {
 
         LinearLayout botRow = Ui.row(this);
         botRow.setGravity(Gravity.CENTER);
-        botRow.setPadding(0, dp(22), 0, dp(6));
+        botRow.setPadding(0, dp(18), 0, dp(2));
 
         moreBtn = gridCell(botRow, "more", "More", GLASS_FILL, GLASS_STROKE, new View.OnClickListener() {
             public void onClick(View v) {
@@ -588,6 +594,7 @@ public class CallActivity extends Activity {
                 keys.setVisibility(show ? View.VISIBLE : View.GONE);
                 if (show) Ui.enter(keys, 0);
                 paintCircle(keypadBtn, "dialpad", show);
+                update(); // hides the photo to make room for the keys
             }
         });
         keypadLabel = (TextView) ((LinearLayout) keypadBtn.getParent()).getChildAt(1);
@@ -602,7 +609,8 @@ public class CallActivity extends Activity {
         ImageView b = new ImageView(this);
         b.setScaleType(ImageView.ScaleType.CENTER);
         b.setImageDrawable(new Ui.Icon(this, icon, Ui.WHITE, 28));
-        b.setBackground(Ui.glass(bg, stroke, stroke == 0 ? 0 : dp(1), dp(36)));
+        if (stroke == 0) b.setBackground(Ui.round(bg, dp(36)));
+        else backdrop.pane(b, dp(36), 0x1AFFFFFF);
         b.setContentDescription(label);
         Ui.press(b, l);
         cell.addView(b, new LinearLayout.LayoutParams(dp(72), dp(72)));
@@ -624,7 +632,7 @@ public class CallActivity extends Activity {
 
         replyBtn = Ui.text(this, "Message", 13, Ui.WHITE);
         replyBtn.setTypeface(Ui.medium());
-        replyBtn.setBackground(Ui.glass(GLASS_FILL, GLASS_STROKE, dp(1), dp(20)));
+        backdrop.pane(replyBtn, dp(20), 0x22FFFFFF);
         replyBtn.setPadding(dp(18), dp(10), dp(18), dp(10));
         Ui.press(replyBtn, new View.OnClickListener() {
             public void onClick(View v) { quickReply(); }
@@ -633,7 +641,7 @@ public class CallActivity extends Activity {
 
         videoAnswerBtn = Ui.text(this, "Video Answer", 13, Ui.WHITE);
         videoAnswerBtn.setTypeface(Ui.medium());
-        videoAnswerBtn.setBackground(Ui.glass(GLASS_FILL, GLASS_STROKE, dp(1), dp(20)));
+        backdrop.pane(videoAnswerBtn, dp(20), 0x22FFFFFF);
         videoAnswerBtn.setPadding(dp(18), dp(10), dp(18), dp(10));
         videoAnswerBtn.setVisibility(View.GONE);
         Ui.press(videoAnswerBtn, new View.OnClickListener() {
@@ -648,26 +656,29 @@ public class CallActivity extends Activity {
 
         incomingDeck.addView(quickRow, new LinearLayout.LayoutParams(-1, -2));
 
-        // Dual Tap + Swipe to Answer/Reject deck
-        answerDeck = new AnswerDeck(this, new Runnable() {
-            public void run() {
-                Call c = CallService.ringingCall();
-                if (c != null) c.answer(0);
-            }
-        }, new Runnable() {
+        LinearLayout knobs = Ui.row(this);
+        declineKnob = new SwipeKnob(this, "end", "Decline", END_RED, new Runnable() {
             public void run() {
                 Call c = CallService.ringingCall();
                 if (c != null) c.reject(false, null);
             }
         });
-        incomingDeck.addView(answerDeck, new LinearLayout.LayoutParams(-1, dp(84)));
+        answerKnob = new SwipeKnob(this, "call", "Answer", Ui.GREEN, new Runnable() {
+            public void run() {
+                Call c = CallService.ringingCall();
+                if (c != null) c.answer(0);
+            }
+        });
+        knobs.addView(declineKnob, new LinearLayout.LayoutParams(0, dp(210), 1));
+        knobs.addView(answerKnob, new LinearLayout.LayoutParams(0, dp(210), 1));
+        incomingDeck.addView(knobs, new LinearLayout.LayoutParams(-1, -2));
         page.addView(incomingDeck, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void paintCircle(ImageView v, String icon, boolean active) {
-        v.setImageDrawable(new Ui.Icon(this, icon, active ? 0xFF0E1620 : Ui.WHITE, 28));
-        v.setBackground(Ui.glass(active ? GLASS_ACTIVE_FILL : GLASS_FILL,
-                active ? 0 : GLASS_STROKE, active ? 0 : dp(1), dp(36)));
+        v.setImageDrawable(new Ui.Icon(this, icon, active ? 0xFF111111 : Ui.WHITE, 28));
+        if (active) v.setBackground(Ui.round(GLASS_ACTIVE_FILL, dp(36)));
+        else backdrop.pane(v, dp(36), 0x1AFFFFFF);
     }
 
     private void handleAudioTap() {
@@ -1018,6 +1029,16 @@ public class CallActivity extends Activity {
         sheet.animate().translationY(0).setDuration(300).setInterpolator(new DecelerateInterpolator(2.2f)).start();
     }
 
+    private void showPhoto(final String uri) {
+        photoKey = uri;
+        backdrop.photo(null);
+        if (uri != null) Ui.load(this, uri, 256, new Ui.Loaded() {
+            public void got(Bitmap b) {
+                if (uri.equals(photoKey)) backdrop.photo(b);
+            }
+        });
+    }
+
     private void update() {
         Call ongoing = CallService.ongoingPrimary();
         Call ringCall = CallService.ringingCall();
@@ -1040,6 +1061,16 @@ public class CallActivity extends Activity {
         videoScrim.setVisibility(isVid ? View.VISIBLE : View.GONE);
         localVideo.setVisibility(isVid && !videoPaused ? View.VISIBLE : View.GONE);
 
+        backdrop.video(isVid ? remoteVideo : null);
+        boolean compact = isVid || keys.getVisibility() == View.VISIBLE;
+        face.setVisibility(compact ? View.GONE : View.VISIBLE);
+        // In video, the name sits top-left, clear of your own camera preview.
+        int side = isVid ? Gravity.LEFT : Gravity.CENTER;
+        name.setGravity(side);
+        status.setGravity(side);
+        name.setTextSize(isVid ? 22 : 30);
+        headerBox.setPadding(0, 0, isVid ? dp(122) : 0, 0);
+
         // Call waiting overlay (ongoing call + second incoming call)
         boolean callWaiting = ongoing != null && ringCall != null && ringCall != ongoing;
         waitingCard.setVisibility(callWaiting ? View.VISIBLE : View.GONE);
@@ -1061,6 +1092,7 @@ public class CallActivity extends Activity {
                 name.setText("Conference call");
                 avatar.setVisibility(View.GONE);
                 confAvatarIcon.setVisibility(View.VISIBLE);
+                showPhoto(null);
             } else {
                 String[] hit = Data.lookup(this, num);
                 String who = CallService.displayName(this, c);
@@ -1068,6 +1100,7 @@ public class CallActivity extends Activity {
                 confAvatarIcon.setVisibility(View.GONE);
                 avatar.setVisibility(View.VISIBLE);
                 avatar.set(who, hit != null ? hit[2] : null);
+                showPhoto(hit != null ? hit[2] : null);
             }
             digits.setText("");
         }
@@ -1115,7 +1148,12 @@ public class CallActivity extends Activity {
             keys.setVisibility(View.GONE);
             replyBtn.setVisibility(num.length() > 0 ? View.VISIBLE : View.GONE);
             videoAnswerBtn.setVisibility(isVid ? View.VISIBLE : View.GONE);
-            answerDeck.reset();
+        }
+        Call nowRinging = ringingStandalone ? c : null;
+        if (nowRinging != deckCall) {
+            deckCall = nowRinging;
+            declineKnob.reset();
+            answerKnob.reset();
         }
 
         // Pulse ring while ringing or dialing
@@ -1193,190 +1231,6 @@ public class CallActivity extends Activity {
         } catch (SecurityException e) {
             c.disconnect();
             Toast.makeText(this, "Allow the Phone permission to choose a SIM", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    /**
-     * Dual Tap + Swipe to Answer / Reject control.
-     * - Tap the red Decline circle or swipe left to reject.
-     * - Tap the green Answer circle or swipe right to answer.
-     * - Smooth spring-back animation and haptic feedback, zero tap highlight.
-     */
-    private static final class AnswerDeck extends View {
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Drawable declineIcon, answerIcon;
-        private final Runnable onAnswer, onDecline;
-        private final ValueAnimator shimmer = ValueAnimator.ofFloat(0f, 1f);
-        private final float touchSlop;
-
-        // mode: 0 = idle, -1 = dragging decline knob right, 1 = dragging answer knob left, 2 = dragging pill center
-        private int mode = 0;
-        private float downX, downY, dragX;
-        private boolean moved, fired;
-
-        AnswerDeck(Context c, Runnable onAnswer, Runnable onDecline) {
-            super(c);
-            this.onAnswer = onAnswer;
-            this.onDecline = onDecline;
-            this.declineIcon = new Ui.Icon(c, "end", Ui.WHITE, 28);
-            this.answerIcon = new Ui.Icon(c, "call", Ui.WHITE, 28);
-            this.touchSlop = ViewConfiguration.get(c).getScaledTouchSlop();
-            setContentDescription("Tap or swipe to answer or decline");
-            shimmer.setDuration(1800);
-            shimmer.setRepeatCount(ValueAnimator.INFINITE);
-            shimmer.setInterpolator(new LinearInterpolator());
-            shimmer.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                public void onAnimationUpdate(ValueAnimator a) { invalidate(); }
-            });
-        }
-
-        void reset() {
-            fired = false;
-            mode = 0;
-            dragX = 0;
-            invalidate();
-        }
-
-        @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); shimmer.start(); }
-        @Override protected void onDetachedFromWindow() { shimmer.cancel(); super.onDetachedFromWindow(); }
-
-        private void fireAnswer() {
-            if (fired) return;
-            fired = true;
-            Prefs.buzz(getContext(), 30);
-            onAnswer.run();
-        }
-
-        private void fireDecline() {
-            if (fired) return;
-            fired = true;
-            Prefs.buzz(getContext(), 30);
-            onDecline.run();
-        }
-
-        @Override public boolean onTouchEvent(MotionEvent e) {
-            if (fired) return true;
-            float w = getWidth(), h = getHeight();
-            float r = h * 0.41f;
-            float leftCx = h / 2f;
-            float rightCx = w - h / 2f;
-            float maxTravel = Math.max(1f, (rightCx - leftCx) * 0.65f);
-
-            int act = e.getAction();
-            if (act == MotionEvent.ACTION_DOWN) {
-                downX = e.getX();
-                downY = e.getY();
-                dragX = 0;
-                moved = false;
-                if (Math.abs(downX - leftCx) <= r * 1.45f) mode = -1;
-                else if (Math.abs(downX - rightCx) <= r * 1.45f) mode = 1;
-                else mode = 2;
-                getParent().requestDisallowInterceptTouchEvent(true);
-                invalidate();
-                return true;
-            } else if (act == MotionEvent.ACTION_MOVE && mode != 0) {
-                float dx = e.getX() - downX;
-                float dy = e.getY() - downY;
-                if (!moved && Math.hypot(dx, dy) > touchSlop) moved = true;
-                if (mode == -1) {
-                    // Decline knob drags inward (right) to confirm decline
-                    dragX = Math.max(0f, Math.min(maxTravel, dx));
-                } else if (mode == 1) {
-                    // Answer knob drags inward (left) to confirm answer
-                    dragX = Math.min(0f, Math.max(-maxTravel, dx));
-                } else {
-                    // Center drag: right -> answer, left -> decline
-                    dragX = Math.max(-maxTravel, Math.min(maxTravel, dx));
-                }
-                invalidate();
-                return true;
-            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
-                if (act == MotionEvent.ACTION_UP) {
-                    if (!moved) {
-                        // Quick TAP directly on Decline or Answer circle!
-                        if (mode == -1) { fireDecline(); return true; }
-                        if (mode == 1) { fireAnswer(); return true; }
-                    } else {
-                        float progress = Math.abs(dragX) / maxTravel;
-                        if (progress >= 0.42f) {
-                            if (mode == -1 || (mode == 2 && dragX < 0)) { fireDecline(); return true; }
-                            if (mode == 1 || (mode == 2 && dragX > 0)) { fireAnswer(); return true; }
-                        }
-                    }
-                }
-                // Spring back cleanly
-                final float from = dragX;
-                mode = 0;
-                ValueAnimator back = ValueAnimator.ofFloat(from, 0f).setDuration(280);
-                back.setInterpolator(new OvershootInterpolator(1.6f));
-                back.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-                    public void onAnimationUpdate(ValueAnimator a) {
-                        dragX = (Float) a.getAnimatedValue();
-                        invalidate();
-                    }
-                });
-                back.start();
-                return true;
-            }
-            return super.onTouchEvent(e);
-        }
-
-        @Override protected void onDraw(Canvas c) {
-            float w = getWidth(), h = getHeight();
-            if (w <= 0 || h <= 0) return;
-            float r = h * 0.41f;
-            float cy = h / 2f;
-            float leftCx = h / 2f + (mode == -1 ? dragX : 0);
-            float rightCx = w - h / 2f + (mode == 1 ? dragX : 0);
-            float maxTravel = Math.max(1f, (w - h) * 0.65f);
-            float frac = Math.min(1f, Math.abs(dragX) / maxTravel);
-
-            // Frosted pill track
-            p.setShader(null);
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(0x22FFFFFF);
-            c.drawRoundRect(new RectF(0, 0, w, h), h / 2f, h / 2f, p);
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Ui.dp(getContext(), 1));
-            p.setColor(0x28FFFFFF);
-            c.drawRoundRect(new RectF(1, 1, w - 1, h - 1), h / 2f, h / 2f, p);
-            p.setStyle(Paint.Style.FILL);
-
-            // Dynamic color trail while swiping
-            if (frac > 0.02f) {
-                boolean isDecline = (mode == -1 || (mode == 2 && dragX < 0));
-                p.setColor(isDecline ? END_RED : Ui.GREEN);
-                p.setAlpha((int) (95 * frac));
-                c.drawRoundRect(new RectF(0, 0, w, h), h / 2f, h / 2f, p);
-            }
-
-            // Center breathing hint ("‹  Tap or swipe  ›")
-            float t = (Float) shimmer.getAnimatedValue();
-            float pulseAlpha = 0.55f + 0.35f * (float) Math.sin(t * Math.PI * 2);
-            p.setColor(Ui.WHITE);
-            p.setAlpha((int) (255 * pulseAlpha * Math.max(0f, 1f - frac * 1.8f)));
-            p.setTextAlign(Paint.Align.CENTER);
-            p.setTextSize(Ui.dp(getContext(), 13));
-            p.setTypeface(Ui.medium());
-            c.drawText("‹  Tap or swipe  ›", w / 2f + (mode == 2 ? dragX * 0.25f : 0),
-                    cy - (p.ascent() + p.descent()) / 2f, p);
-
-            // Red Decline circle (left)
-            float leftScale = (mode == -1 ? 1.07f : 1f);
-            p.setAlpha(255);
-            p.setColor(END_RED);
-            c.drawCircle(leftCx, cy, r * leftScale, p);
-            int iconHalf = (int) (r * 0.48f * leftScale);
-            declineIcon.setBounds((int) leftCx - iconHalf, (int) cy - iconHalf, (int) leftCx + iconHalf, (int) cy + iconHalf);
-            declineIcon.draw(c);
-
-            // Green Answer circle (right)
-            float rightScale = (mode == 1 ? 1.07f : 1f);
-            p.setColor(Ui.GREEN);
-            c.drawCircle(rightCx, cy, r * rightScale, p);
-            int aHalf = (int) (r * 0.48f * rightScale);
-            answerIcon.setBounds((int) rightCx - aHalf, (int) cy - aHalf, (int) rightCx + aHalf, (int) cy + aHalf);
-            answerIcon.draw(c);
         }
     }
 }
